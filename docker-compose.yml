@@ -3,6 +3,7 @@ name: gnovel
 services:
   db:
     image: postgres:16-alpine
+    restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-gnovel}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-gnovel}
@@ -17,6 +18,7 @@ services:
 
   redis:
     image: redis:7-alpine
+    restart: unless-stopped
     volumes:
       - redisdata:/data
     healthcheck:
@@ -27,18 +29,21 @@ services:
 
   backend:
     build: ./backend
+    restart: unless-stopped
     env_file:
       - path: .env
         required: false
     environment:
       DATABASE_URL: ${DATABASE_URL:-postgresql+asyncpg://gnovel:gnovel@db:5432/gnovel}
       REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
-    command: ["uv", "run", "--no-sync", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
+    command: ["sh", "-c", "uv run --no-sync alembic upgrade head && exec uv run --no-sync uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"]
     ports:
       - "8000:8000"
     volumes:
       - ./backend/app:/app/app
       - ./backend/tests:/app/tests
+      - ./backend/migrations:/app/migrations
+      - ./backend/alembic.ini:/app/alembic.ini
     depends_on:
       db:
         condition: service_healthy
@@ -47,6 +52,7 @@ services:
 
   frontend:
     build: ./frontend
+    restart: unless-stopped
     environment:
       BACKEND_URL: http://backend:8000
     ports:
@@ -56,6 +62,26 @@ services:
       - /app/node_modules
     depends_on:
       - backend
+
+  backup:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    # Run as the host user so dump files in ./backups are not owned by root.
+    user: "${BACKUP_UID:-1000}:${BACKUP_GID:-1000}"
+    environment:
+      PGHOST: db
+      PGUSER: ${POSTGRES_USER:-gnovel}
+      PGPASSWORD: ${POSTGRES_PASSWORD:-gnovel}
+      PGDATABASE: ${POSTGRES_DB:-gnovel}
+      BACKUP_HOUR: ${BACKUP_HOUR:-3}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-7}
+    entrypoint: ["/scripts/pg-backup.sh"]
+    volumes:
+      - ./scripts/pg-backup.sh:/scripts/pg-backup.sh:ro
+      - ./backups:/backups
+    depends_on:
+      db:
+        condition: service_healthy
 
 volumes:
   pgdata:

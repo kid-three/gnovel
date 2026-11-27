@@ -1,7 +1,8 @@
 # Graphic Novel Studio
 
 Voice-first app to brainstorm, structure and storyboard a graphic novel.
-Single user (the author) for now. Runs on a Hetzner server via Docker Compose.
+Single user (the author) for now. Runs via Docker Compose on kserv over Tailscale for now;
+moving to a Hetzner server later.
 
 ## Architecture
 - backend/: Python 3.12, FastAPI, SQLAlchemy 2 + Alembic, Postgres, Redis + ARQ for jobs

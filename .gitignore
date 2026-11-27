@@ -21,3 +21,7 @@ dev-dist/
 .vscode/
 .idea/
 .DS_Store
+
+# Database backups (keep the folder, not the dumps)
+backups/*
+!backups/.gitkeep
