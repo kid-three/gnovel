@@ -1,7 +1,9 @@
-import { NavLink, Route, Routes } from 'react-router-dom';
+import { NavLink, Route, Routes, useLocation } from 'react-router-dom';
 
 import { BackendStatus } from './components/BackendStatus';
+import { OutlinePage, OutlineRedirect } from './pages/OutlinePage';
 import { Placeholder } from './pages/Placeholder';
+import { ProjectsPage } from './pages/ProjectsPage';
 
 const views = [
   {
@@ -32,6 +34,10 @@ const views = [
 ] as const;
 
 export default function App() {
+  const { pathname } = useLocation();
+  // A project page lives under /projects/:id but belongs to the Outline tab.
+  const inProject = pathname.startsWith('/projects/');
+
   return (
     <div className="flex min-h-dvh flex-col">
       <header className="flex items-center justify-between border-b border-zinc-800 px-4 py-3">
@@ -41,13 +47,18 @@ export default function App() {
 
       <main className="flex-1 px-4 py-6">
         <Routes>
-          {views.map((view) => (
-            <Route
-              key={view.path}
-              path={view.path}
-              element={<Placeholder title={view.label} description={view.description} />}
-            />
-          ))}
+          <Route path="/" element={<ProjectsPage />} />
+          <Route path="/outline" element={<OutlineRedirect />} />
+          <Route path="/projects/:projectId" element={<OutlinePage />} />
+          {views
+            .filter((view) => view.path !== '/' && view.path !== '/outline')
+            .map((view) => (
+              <Route
+                key={view.path}
+                path={view.path}
+                element={<Placeholder title={view.label} description={view.description} />}
+              />
+            ))}
           <Route path="*" element={<Placeholder title="Not found" description="No such page." />} />
         </Routes>
       </main>
@@ -59,9 +70,10 @@ export default function App() {
             key={view.path}
             to={view.path}
             end
-            className={({ isActive }) =>
-              `py-3 text-center text-sm ${isActive ? 'text-amber-400' : 'text-zinc-400'}`
-            }
+            className={({ isActive }) => {
+              const active = isActive || (view.path === '/outline' && inProject);
+              return `py-3 text-center text-sm ${active ? 'text-amber-400' : 'text-zinc-400'}`;
+            }}
           >
             {view.label}
           </NavLink>

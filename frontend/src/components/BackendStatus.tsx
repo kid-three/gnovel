@@ -1,11 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
 
-import { fetchHealth } from '../api';
+import { api, unwrap } from '../api/client';
 
 export function BackendStatus() {
   const { isPending, isError } = useQuery({
     queryKey: ['health'],
-    queryFn: fetchHealth,
+    queryFn: async () => unwrap(await api.GET('/health')),
     refetchInterval: 30_000,
     retry: false,
   });

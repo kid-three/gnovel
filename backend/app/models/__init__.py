@@ -1,0 +1,17 @@
+"""All models, imported here so Alembic and the app see the full metadata."""
+
+from app.models.context import ContextDocument
+from app.models.logs import SessionLog, UsageRecord
+from app.models.story import Chapter, ImageVersion, Panel, Project, Scene, StoryBible
+
+__all__ = [
+    "Chapter",
+    "ContextDocument",
+    "ImageVersion",
+    "Panel",
+    "Project",
+    "Scene",
+    "SessionLog",
+    "StoryBible",
+    "UsageRecord",
+]
