@@ -1,0 +1,43 @@
+/// <reference types="vitest/config" />
+import tailwindcss from '@tailwindcss/vite';
+import react from '@vitejs/plugin-react';
+import { defineConfig } from 'vite';
+import { VitePWA } from 'vite-plugin-pwa';
+
+// Inside Docker Compose the backend is reachable as http://backend:8000.
+const backendUrl = process.env.BACKEND_URL ?? 'http://localhost:8000';
+
+export default defineConfig({
+  plugins: [
+    react(),
+    tailwindcss(),
+    VitePWA({
+      registerType: 'autoUpdate',
+      includeAssets: ['icon.svg'],
+      manifest: {
+        name: 'Graphic Novel Studio',
+        short_name: 'GN Studio',
+        description: 'Brainstorm, structure and storyboard a graphic novel by voice.',
+        theme_color: '#18181b',
+        background_color: '#18181b',
+        display: 'standalone',
+        start_url: '/',
+        icons: [{ src: 'icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' }],
+      },
+      devOptions: { enabled: false },
+    }),
+  ],
+  server: {
+    host: true,
+    port: 5173,
+    proxy: {
+      '/health': backendUrl,
+      '/api': backendUrl,
+      '/ws': { target: backendUrl, ws: true },
+    },
+  },
+  test: {
+    environment: 'jsdom',
+    setupFiles: ['./src/test/setup.ts'],
+  },
+});
