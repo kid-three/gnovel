@@ -1,0 +1,133 @@
+"""OpenRouter chat completions. Every call records a UsageRecord.
+
+Models come from settings per mode (live_chat, deep_reasoning, utility), never from callers.
+"""
+
+import logging
+from dataclasses import dataclass
+from decimal import Decimal
+from typing import Any, Literal
+
+import httpx
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.config import Settings, get_settings
+from app.models import UsageRecord
+from app.services.usage import record_usage
+
+logger = logging.getLogger(__name__)
+
+Mode = Literal["live_chat", "deep_reasoning", "utility"]
+ChatMessage = dict[str, str]
+
+
+class OpenRouterError(Exception):
+    """The call failed. The message is safe to show the user (it never holds the key)."""
+
+
+class OpenRouterNotConfigured(OpenRouterError):
+    pass
+
+
+@dataclass
+class ChatResult:
+    content: str
+    model: str
+    usage: UsageRecord
+
+
+class OpenRouterClient:
+    def __init__(self, settings: Settings, transport: httpx.AsyncBaseTransport | None = None):
+        self._settings = settings
+        self._transport = transport  # Tests pass an httpx.MockTransport.
+
+    def model_for(self, mode: Mode) -> str:
+        model: str = getattr(self._settings, f"openrouter_model_{mode}")
+        return model
+
+    async def chat(
+        self,
+        session: AsyncSession,
+        *,
+        mode: Mode,
+        messages: list[ChatMessage],
+        task: str,
+        project_id: int | None = None,
+        response_format: dict[str, Any] | None = None,
+    ) -> ChatResult:
+        key = self._settings.openrouter_api_key
+        model = self.model_for(mode)
+        if key is None or not key.get_secret_value():
+            raise OpenRouterNotConfigured("OpenRouter API key is not set (OPENROUTER_API_KEY)")
+        if not model:
+            raise OpenRouterNotConfigured(
+                f"No OpenRouter model set for mode {mode} (OPENROUTER_MODEL_{mode.upper()})"
+            )
+
+        body: dict[str, Any] = {
+            "model": model,
+            "messages": messages,
+            "usage": {"include": True},  # Ask OpenRouter to report the cost in USD.
+        }
+        if response_format is not None:
+            body["response_format"] = response_format
+            # Only route to providers that honour response_format.
+            body["provider"] = {"require_parameters": True}
+
+        data = await self._post("/chat/completions", key.get_secret_value(), body)
+
+        usage = data.get("usage") or {}
+        cost = usage.get("cost")
+        if cost is None:
+            logger.warning("OpenRouter response had no cost; recording 0 for %s", model)
+        record = await record_usage(
+            session,
+            service="openrouter",
+            mode=mode,
+            model=str(data.get("model") or model),
+            task=task,
+            project_id=project_id,
+            input_tokens=usage.get("prompt_tokens"),
+            output_tokens=usage.get("completion_tokens"),
+            cost_usd=Decimal(str(cost or 0)),
+        )
+
+        try:
+            content = data["choices"][0]["message"]["content"] or ""
+        except (KeyError, IndexError, TypeError) as exc:
+            raise OpenRouterError("OpenRouter returned no message") from exc
+        return ChatResult(content=content, model=record.model or model, usage=record)
+
+    async def _post(self, path: str, key: str, body: dict[str, Any]) -> dict[str, Any]:
+        headers = {
+            "Authorization": f"Bearer {key}",
+            "X-Title": "Graphic Novel Studio",
+        }
+        try:
+            async with httpx.AsyncClient(
+                base_url=self._settings.openrouter_base_url,
+                timeout=self._settings.openrouter_timeout_seconds,
+                transport=self._transport,
+            ) as http:
+                response = await http.post(path, json=body, headers=headers)
+        except httpx.TimeoutException as exc:
+            raise OpenRouterError("OpenRouter timed out") from exc
+        except httpx.HTTPError as exc:
+            raise OpenRouterError(f"Could not reach OpenRouter: {type(exc).__name__}") from exc
+
+        try:
+            data: dict[str, Any] = response.json()
+        except ValueError:
+            data = {}
+        error = data.get("error")
+        if response.is_error or error:
+            message = error.get("message") if isinstance(error, dict) else None
+            raise OpenRouterError(
+                f"OpenRouter error ({response.status_code}): {message or response.reason_phrase}"
+            )
+        return data
+
+
+def get_openrouter() -> OpenRouterClient:
+    """FastAPI dependency; tests override it with a mocked transport."""
+    return OpenRouterClient(get_settings())

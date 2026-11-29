@@ -23,6 +23,9 @@ class Settings(BaseSettings):
     openrouter_api_key: SecretStr | None = None
     flux_api_key: SecretStr | None = None
 
+    openrouter_base_url: str = "https://openrouter.ai/api/v1"
+    openrouter_timeout_seconds: float = 120.0
+
     # OpenRouter model per mode. Business logic reads these, never hard-coded IDs.
     openrouter_model_live_chat: str = ""
     openrouter_model_deep_reasoning: str = ""

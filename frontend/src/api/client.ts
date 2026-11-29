@@ -8,6 +8,10 @@ export type Schemas = components['schemas'];
 export type Project = Schemas['ProjectRead'];
 export type ProjectOutline = Schemas['ProjectOutline'];
 export type ContextDocument = Schemas['ContextDocumentSummary'];
+export type SessionSummary = Schemas['SessionSummary'];
+export type SessionDetail = Schemas['SessionDetail'];
+export type Proposal = Schemas['ProposalRead'];
+export type TurnResult = Schemas['TurnResult'];
 
 export const api = createClient<paths>({
   baseUrl: typeof window === 'undefined' ? '' : window.location.origin,

@@ -5,8 +5,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.base import Base
 from app.db.session import get_session
+from app.services.openrouter import OpenRouterClient, get_openrouter
 
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
+OpenRouterDep = Annotated[OpenRouterClient, Depends(get_openrouter)]
 
 
 async def get_or_404[M: Base](session: AsyncSession, model: type[M], obj_id: int) -> M:

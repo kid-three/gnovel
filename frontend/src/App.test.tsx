@@ -10,7 +10,7 @@ describe('App shell', () => {
   it('renders all main views in the nav', () => {
     mockFetch({ 'GET /health': { status: 'ok' }, 'GET /api/projects': [] });
     renderApp('/');
-    for (const label of ['Projects', 'Outline', 'Voice', 'Studio', 'Usage']) {
+    for (const label of ['Projects', 'Outline', 'Session', 'Studio', 'Usage']) {
       expect(screen.getByRole('link', { name: label })).toBeInTheDocument();
     }
   });

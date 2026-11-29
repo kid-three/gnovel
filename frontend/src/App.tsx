@@ -4,6 +4,7 @@ import { BackendStatus } from './components/BackendStatus';
 import { OutlinePage, OutlineRedirect } from './pages/OutlinePage';
 import { Placeholder } from './pages/Placeholder';
 import { ProjectsPage } from './pages/ProjectsPage';
+import { SessionPage, SessionRedirect } from './pages/SessionPage';
 
 const views = [
   {
@@ -17,9 +18,9 @@ const views = [
     description: 'Chapter, scene and panel tree.',
   },
   {
-    path: '/voice',
-    label: 'Voice',
-    description: 'Talk through your story with push-to-talk or hands-free.',
+    path: '/session',
+    label: 'Session',
+    description: 'Brainstorm your story by text (voice comes next).',
   },
   {
     path: '/studio',
@@ -35,8 +36,12 @@ const views = [
 
 export default function App() {
   const { pathname } = useLocation();
-  // A project page lives under /projects/:id but belongs to the Outline tab.
-  const inProject = pathname.startsWith('/projects/');
+  // Project pages live under /projects/:id but belong to the Outline and Session tabs.
+  const projectTab = /^\/projects\/\d+\/session/.test(pathname)
+    ? '/session'
+    : pathname.startsWith('/projects/')
+      ? '/outline'
+      : null;
 
   return (
     <div className="flex min-h-dvh flex-col">
@@ -50,8 +55,10 @@ export default function App() {
           <Route path="/" element={<ProjectsPage />} />
           <Route path="/outline" element={<OutlineRedirect />} />
           <Route path="/projects/:projectId" element={<OutlinePage />} />
+          <Route path="/session" element={<SessionRedirect />} />
+          <Route path="/projects/:projectId/session" element={<SessionPage />} />
           {views
-            .filter((view) => view.path !== '/' && view.path !== '/outline')
+            .filter((view) => !['/', '/outline', '/session'].includes(view.path))
             .map((view) => (
               <Route
                 key={view.path}
@@ -71,7 +78,7 @@ export default function App() {
             to={view.path}
             end
             className={({ isActive }) => {
-              const active = isActive || (view.path === '/outline' && inProject);
+              const active = isActive || view.path === projectTab;
               return `py-3 text-center text-sm ${active ? 'text-amber-400' : 'text-zinc-400'}`;
             }}
           >

@@ -1,8 +1,6 @@
 """Chapters, scenes and panels. New items are appended at the end of their parent."""
 
 from fastapi import APIRouter, status
-from sqlalchemy import func, select
-from sqlalchemy.orm import InstrumentedAttribute
 
 from app.api.deps import SessionDep, get_or_404
 from app.models import Chapter, Panel, Project, Scene
@@ -17,18 +15,9 @@ from app.schemas.story import (
     SceneRead,
     SceneUpdate,
 )
+from app.services.outline import next_position
 
 router = APIRouter(prefix="/api", tags=["outline"])
-
-
-async def _next_position(
-    session: SessionDep,
-    position: InstrumentedAttribute[int],
-    parent: InstrumentedAttribute[int],
-    parent_id: int,
-) -> int:
-    current = await session.scalar(select(func.max(position)).where(parent == parent_id))
-    return 0 if current is None else current + 1
 
 
 # --- Chapters ---
@@ -39,7 +28,7 @@ async def _next_position(
 )
 async def create_chapter(project_id: int, data: ChapterCreate, session: SessionDep) -> Chapter:
     await get_or_404(session, Project, project_id)
-    position = await _next_position(session, Chapter.position, Chapter.project_id, project_id)
+    position = await next_position(session, Chapter.position, Chapter.project_id, project_id)
     chapter = Chapter(project_id=project_id, position=position, **data.model_dump())
     session.add(chapter)
     await session.commit()
@@ -67,7 +56,7 @@ async def delete_chapter(chapter_id: int, session: SessionDep) -> None:
 )
 async def create_scene(chapter_id: int, data: SceneCreate, session: SessionDep) -> Scene:
     await get_or_404(session, Chapter, chapter_id)
-    position = await _next_position(session, Scene.position, Scene.chapter_id, chapter_id)
+    position = await next_position(session, Scene.position, Scene.chapter_id, chapter_id)
     scene = Scene(chapter_id=chapter_id, position=position, **data.model_dump())
     session.add(scene)
     await session.commit()
@@ -95,7 +84,7 @@ async def delete_scene(scene_id: int, session: SessionDep) -> None:
 )
 async def create_panel(scene_id: int, data: PanelCreate, session: SessionDep) -> Panel:
     await get_or_404(session, Scene, scene_id)
-    position = await _next_position(session, Panel.position, Panel.scene_id, scene_id)
+    position = await next_position(session, Panel.position, Panel.scene_id, scene_id)
     panel = Panel(scene_id=scene_id, position=position, **data.model_dump())
     session.add(panel)
     await session.commit()

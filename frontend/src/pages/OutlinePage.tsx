@@ -86,6 +86,12 @@ export function OutlinePage() {
         </Link>
         <h1 className="mt-1 text-2xl font-semibold">{project.title}</h1>
         {project.logline && <p className="text-zinc-400">{project.logline}</p>}
+        <Link
+          to={`/projects/${projectId}/session`}
+          className="mt-3 inline-block rounded-lg bg-amber-500 px-4 py-2 text-sm font-medium text-zinc-900"
+        >
+          Brainstorm
+        </Link>
       </header>
 
       <section className="space-y-4">

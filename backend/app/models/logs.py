@@ -10,7 +10,10 @@ from app.db.base import Base, TimestampMixin
 
 
 class SessionLog(TimestampMixin, Base):
-    """A voice session: its transcript and the structured changes it produced."""
+    """A brainstorming session (typed or spoken): its transcript and the changes it produced.
+
+    Messages live in session_messages; `changes` collects the proposals the author accepted.
+    """
 
     __tablename__ = "session_logs"
 
@@ -18,6 +21,10 @@ class SessionLog(TimestampMixin, Base):
     project_id: Mapped[int] = mapped_column(
         ForeignKey("projects.id", ondelete="CASCADE"), index=True
     )
+    channel: Mapped[str] = mapped_column(
+        String(20), default="text", server_default="text"
+    )  # text | voice
+    title: Mapped[str] = mapped_column(String(200), default="", server_default="")
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     transcript: Mapped[str] = mapped_column(Text, default="", server_default="")

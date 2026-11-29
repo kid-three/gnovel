@@ -237,10 +237,169 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/projects/{project_id}/sessions': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List Sessions */
+    get: operations['list_sessions_api_projects__project_id__sessions_get'];
+    put?: never;
+    /** Create Session */
+    post: operations['create_session_api_projects__project_id__sessions_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/sessions/{session_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get Session Detail */
+    get: operations['get_session_detail_api_sessions__session_id__get'];
+    put?: never;
+    post?: never;
+    /** Delete Session */
+    delete: operations['delete_session_api_sessions__session_id__delete'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/sessions/{session_id}/messages': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Send Message */
+    post: operations['send_message_api_sessions__session_id__messages_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/proposals/{proposal_id}/accept': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Accept Proposal */
+    post: operations['accept_proposal_api_proposals__proposal_id__accept_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/proposals/{proposal_id}/reject': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Reject Proposal */
+    post: operations['reject_proposal_api_proposals__proposal_id__reject_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
+    /** AddChapter */
+    AddChapter: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      op: 'add_chapter';
+      /** Title */
+      title: string;
+      /**
+       * Summary
+       * @default
+       */
+      summary?: string;
+      /**
+       * Scenes
+       * @default []
+       */
+      scenes?: components['schemas']['NewScene'][];
+    };
+    /** AddPanel */
+    AddPanel: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      op: 'add_panel';
+      /** Scene Id */
+      scene_id: number;
+      /**
+       * Description
+       * @default
+       */
+      description?: string;
+      /**
+       * Dialogue
+       * @default
+       */
+      dialogue?: string;
+    };
+    /** AddScene */
+    AddScene: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      op: 'add_scene';
+      /** Chapter Id */
+      chapter_id: number;
+      /** Title */
+      title: string;
+      /**
+       * Summary
+       * @default
+       */
+      summary?: string;
+      /**
+       * Panels
+       * @default []
+       */
+      panels?: components['schemas']['NewPanel'][];
+    };
+    /** AddWorldRule */
+    AddWorldRule: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      op: 'add_world_rule';
+      /** Rule */
+      rule: string;
+    };
     /** Body_upload_context_api_projects__project_id__context_post */
     Body_upload_context_api_projects__project_id__context_post: {
       /** File */
@@ -362,6 +521,56 @@ export interface components {
        */
       description?: string;
     };
+    /** MessageCreate */
+    MessageCreate: {
+      /** Content */
+      content: string;
+    };
+    /** MessageRead */
+    MessageRead: {
+      /** Id */
+      id: number;
+      /**
+       * Role
+       * @enum {string}
+       */
+      role: 'user' | 'assistant';
+      /** Content */
+      content: string;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+    };
+    /** NewPanel */
+    NewPanel: {
+      /**
+       * Description
+       * @default
+       */
+      description?: string;
+      /**
+       * Dialogue
+       * @default
+       */
+      dialogue?: string;
+    };
+    /** NewScene */
+    NewScene: {
+      /** Title */
+      title: string;
+      /**
+       * Summary
+       * @default
+       */
+      summary?: string;
+      /**
+       * Panels
+       * @default []
+       */
+      panels?: components['schemas']['NewPanel'][];
+    };
     /** PanelCreate */
     PanelCreate: {
       /**
@@ -452,6 +661,45 @@ export interface components {
       /** Logline */
       logline?: string | null;
     };
+    /** ProposalRead */
+    ProposalRead: {
+      /** Id */
+      id: number;
+      /** Project Id */
+      project_id: number;
+      /** Session Log Id */
+      session_log_id: number;
+      /** Message Id */
+      message_id: number;
+      /** Summary */
+      summary: string;
+      /** Operations */
+      operations: (
+        | components['schemas']['UpdateProject']
+        | components['schemas']['AddChapter']
+        | components['schemas']['UpdateChapter']
+        | components['schemas']['AddScene']
+        | components['schemas']['UpdateScene']
+        | components['schemas']['AddPanel']
+        | components['schemas']['UpdatePanel']
+        | components['schemas']['UpsertCharacter']
+        | components['schemas']['UpsertLocation']
+        | components['schemas']['AddWorldRule']
+        | components['schemas']['SetStyleNotes']
+      )[];
+      /**
+       * Status
+       * @enum {string}
+       */
+      status: 'pending' | 'accepted' | 'rejected';
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Resolved At */
+      resolved_at: string | null;
+    };
     /** SceneCreate */
     SceneCreate: {
       /** Title */
@@ -496,6 +744,70 @@ export interface components {
       title?: string | null;
       /** Summary */
       summary?: string | null;
+    };
+    /** SessionCreate */
+    SessionCreate: {
+      /**
+       * Title
+       * @default
+       */
+      title?: string;
+    };
+    /** SessionDetail */
+    SessionDetail: {
+      /** Id */
+      id: number;
+      /** Project Id */
+      project_id: number;
+      /**
+       * Channel
+       * @enum {string}
+       */
+      channel: 'text' | 'voice';
+      /** Title */
+      title: string;
+      /**
+       * Started At
+       * Format: date-time
+       */
+      started_at: string;
+      /** Ended At */
+      ended_at: string | null;
+      /** Messages */
+      messages: components['schemas']['MessageRead'][];
+      /** Proposals */
+      proposals: components['schemas']['ProposalRead'][];
+    };
+    /** SessionSummary */
+    SessionSummary: {
+      /** Id */
+      id: number;
+      /** Project Id */
+      project_id: number;
+      /**
+       * Channel
+       * @enum {string}
+       */
+      channel: 'text' | 'voice';
+      /** Title */
+      title: string;
+      /**
+       * Started At
+       * Format: date-time
+       */
+      started_at: string;
+      /** Ended At */
+      ended_at: string | null;
+    };
+    /** SetStyleNotes */
+    SetStyleNotes: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      op: 'set_style_notes';
+      /** Style Notes */
+      style_notes: string;
     };
     /** StoryBibleRead */
     StoryBibleRead: {
@@ -549,6 +861,107 @@ export interface components {
        * @default
        */
       style_notes?: string;
+    };
+    /**
+     * TurnResult
+     * @description One brainstorming turn: what the author said, the reply, and any proposals.
+     */
+    TurnResult: {
+      user_message: components['schemas']['MessageRead'];
+      assistant_message: components['schemas']['MessageRead'];
+      /** Proposals */
+      proposals: components['schemas']['ProposalRead'][];
+      /** Model */
+      model: string;
+      /** Cost Usd */
+      cost_usd: string;
+    };
+    /** UpdateChapter */
+    UpdateChapter: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      op: 'update_chapter';
+      /** Chapter Id */
+      chapter_id: number;
+      /** Title */
+      title?: string | null;
+      /** Summary */
+      summary?: string | null;
+    };
+    /** UpdatePanel */
+    UpdatePanel: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      op: 'update_panel';
+      /** Panel Id */
+      panel_id: number;
+      /** Description */
+      description?: string | null;
+      /** Dialogue */
+      dialogue?: string | null;
+    };
+    /** UpdateProject */
+    UpdateProject: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      op: 'update_project';
+      /** Title */
+      title?: string | null;
+      /** Logline */
+      logline?: string | null;
+    };
+    /** UpdateScene */
+    UpdateScene: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      op: 'update_scene';
+      /** Scene Id */
+      scene_id: number;
+      /** Title */
+      title?: string | null;
+      /** Summary */
+      summary?: string | null;
+    };
+    /**
+     * UpsertCharacter
+     * @description Add a character, or replace the description of the one with this name.
+     */
+    UpsertCharacter: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      op: 'upsert_character';
+      /** Name */
+      name: string;
+      /**
+       * Description
+       * @default
+       */
+      description?: string;
+    };
+    /** UpsertLocation */
+    UpsertLocation: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      op: 'upsert_location';
+      /** Name */
+      name: string;
+      /**
+       * Description
+       * @default
+       */
+      description?: string;
     };
     /** ValidationError */
     ValidationError: {
@@ -1248,6 +1661,229 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  list_sessions_api_projects__project_id__sessions_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SessionSummary'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  create_session_api_projects__project_id__sessions_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SessionCreate'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SessionSummary'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  get_session_detail_api_sessions__session_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        session_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SessionDetail'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  delete_session_api_sessions__session_id__delete: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        session_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  send_message_api_sessions__session_id__messages_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        session_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['MessageCreate'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TurnResult'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  accept_proposal_api_proposals__proposal_id__accept_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        proposal_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ProposalRead'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  reject_proposal_api_proposals__proposal_id__reject_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        proposal_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ProposalRead'];
+        };
       };
       /** @description Validation Error */
       422: {

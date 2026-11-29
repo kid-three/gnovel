@@ -4,23 +4,28 @@ The schema is built with the Alembic migrations, so tests also prove they apply.
 """
 
 import asyncio
+import json
 import os
 from collections.abc import AsyncIterator, Iterator
+from typing import Any
 
 import asyncpg
+import httpx
 import pytest
 from alembic import command
 from alembic.config import Config
 from httpx import ASGITransport, AsyncClient
+from pydantic import SecretStr
 from sqlalchemy import text
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
-from app.core.config import get_settings
+from app.core.config import Settings, get_settings
 from app.db.base import Base
 from app.db.session import get_session
 from app.main import app
+from app.services.openrouter import OpenRouterClient, get_openrouter
 
 
 def _test_database_url() -> str:
@@ -86,3 +91,47 @@ async def client(session_factory: async_sessionmaker[AsyncSession]) -> AsyncIter
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
         yield c
     app.dependency_overrides.clear()
+
+
+class FakeOpenRouter:
+    """Queue chat replies; every request the app sends is kept in `requests`."""
+
+    def __init__(self) -> None:
+        self.replies: list[httpx.Response] = []
+        self.requests: list[dict[str, Any]] = []
+
+    def reply(self, content: str, cost: float = 0.0012, model: str = "test/live-chat") -> None:
+        self.replies.append(
+            httpx.Response(
+                200,
+                json={
+                    "model": model,
+                    "choices": [{"message": {"role": "assistant", "content": content}}],
+                    "usage": {"prompt_tokens": 100, "completion_tokens": 20, "cost": cost},
+                },
+            )
+        )
+
+    def handler(self, request: httpx.Request) -> httpx.Response:
+        self.requests.append(json.loads(request.content))
+        if not self.replies:
+            return httpx.Response(500, json={"error": {"message": "no reply queued"}})
+        return self.replies.pop(0)
+
+    def client(self, **overrides: Any) -> OpenRouterClient:
+        values: dict[str, Any] = {
+            "openrouter_api_key": SecretStr("sk-test-key"),
+            "openrouter_model_live_chat": "test/live-chat",
+            "openrouter_model_deep_reasoning": "test/deep",
+            "openrouter_model_utility": "test/utility",
+            **overrides,
+        }
+        settings = Settings(_env_file=None, **values)
+        return OpenRouterClient(settings, transport=httpx.MockTransport(self.handler))
+
+
+@pytest.fixture
+def fake_openrouter(client: AsyncClient) -> FakeOpenRouter:
+    fake = FakeOpenRouter()
+    app.dependency_overrides[get_openrouter] = lambda: fake.client()
+    return fake
