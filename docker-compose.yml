@@ -101,8 +101,10 @@ services:
       BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-7}
     entrypoint: ["/scripts/pg-backup.sh"]
     volumes:
-      - ./scripts/pg-backup.sh:/scripts/pg-backup.sh:ro
+      # The folder, not the file: editors replace the file, which a file mount would miss.
+      - ./scripts:/scripts:ro
       - ./backups:/backups
+      - media:/media:ro
     depends_on:
       db:
         condition: service_healthy
