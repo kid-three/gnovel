@@ -1,7 +1,8 @@
-import { NavLink, Route, Routes, useLocation } from 'react-router-dom';
+import { Link, NavLink, Route, Routes, useLocation } from 'react-router-dom';
 
 import { BackendStatus } from './components/BackendStatus';
 import { OutlinePage, OutlineRedirect } from './pages/OutlinePage';
+import { ModelsPage } from './pages/ModelsPage';
 import { Placeholder } from './pages/Placeholder';
 import { ProjectsPage } from './pages/ProjectsPage';
 import { SessionPage, SessionRedirect } from './pages/SessionPage';
@@ -47,7 +48,12 @@ export default function App() {
     <div className="flex min-h-dvh flex-col">
       <header className="flex items-center justify-between border-b border-zinc-800 px-4 py-3">
         <span className="font-semibold">Graphic Novel Studio</span>
-        <BackendStatus />
+        <div className="flex items-center gap-4">
+          <BackendStatus />
+          <Link to="/models" className="text-sm text-zinc-400 hover:text-zinc-200">
+            Models
+          </Link>
+        </div>
       </header>
 
       <main className="flex-1 px-4 py-6">
@@ -57,6 +63,7 @@ export default function App() {
           <Route path="/projects/:projectId" element={<OutlinePage />} />
           <Route path="/session" element={<SessionRedirect />} />
           <Route path="/projects/:projectId/session" element={<SessionPage />} />
+          <Route path="/models" element={<ModelsPage />} />
           {views
             .filter((view) => !['/', '/outline', '/session'].includes(view.path))
             .map((view) => (

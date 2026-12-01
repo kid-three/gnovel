@@ -37,14 +37,26 @@ class Settings(BaseSettings):
     openrouter_model_deep_reasoning: str = ""
     openrouter_model_utility: str = ""
 
+    # Other models the author may switch to in the app, per mode (comma-separated).
+    # The model above stays the default; the app stores which one is active.
+    openrouter_alternatives_live_chat: Annotated[list[str], NoDecode] = []
+    openrouter_alternatives_deep_reasoning: Annotated[list[str], NoDecode] = []
+    openrouter_alternatives_utility: Annotated[list[str], NoDecode] = []
+
     # Comma-separated in the environment, e.g. CORS_ORIGINS=http://a,http://b
     cors_origins: Annotated[list[str], NoDecode] = ["http://localhost:5173"]
 
-    @field_validator("cors_origins", mode="before")
+    @field_validator(
+        "cors_origins",
+        "openrouter_alternatives_live_chat",
+        "openrouter_alternatives_deep_reasoning",
+        "openrouter_alternatives_utility",
+        mode="before",
+    )
     @classmethod
-    def _split_cors_origins(cls, value: object) -> object:
+    def _split_comma_separated(cls, value: object) -> object:
         if isinstance(value, str):
-            return [origin.strip() for origin in value.split(",") if origin.strip()]
+            return [item.strip() for item in value.split(",") if item.strip()]
         return value
 
 

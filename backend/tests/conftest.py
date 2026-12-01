@@ -58,6 +58,15 @@ async def _recreate_database(url: str) -> None:
         await conn.close()
 
 
+@pytest.fixture(autouse=True)
+def no_real_service_config(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Hide real API keys and model settings (e.g. from the container's .env) from tests,
+    so no test can reach a paid service by accident."""
+    for name in list(os.environ):
+        if name.startswith(("OPENROUTER_", "DEEPGRAM_", "FLUX_")):
+            monkeypatch.delenv(name)
+
+
 @pytest.fixture(scope="session")
 def migrated_database() -> Iterator[str]:
     asyncio.run(_recreate_database(TEST_DATABASE_URL))

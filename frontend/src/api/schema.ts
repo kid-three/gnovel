@@ -324,6 +324,40 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/models': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List Models */
+    get: operations['list_models_api_models_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/models/{mode}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Set Model */
+    put: operations['set_model_api_models__mode__put'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -542,6 +576,25 @@ export interface components {
        * Format: date-time
        */
       created_at: string;
+    };
+    /** ModeModels */
+    ModeModels: {
+      /**
+       * Mode
+       * @enum {string}
+       */
+      mode: 'live_chat' | 'deep_reasoning' | 'utility';
+      /** Active */
+      active: string;
+      /** Default */
+      default: string;
+      /** Options */
+      options: string[];
+    };
+    /** ModelChoiceWrite */
+    ModelChoiceWrite: {
+      /** Model */
+      model: string;
     };
     /** NewPanel */
     NewPanel: {
@@ -1883,6 +1936,61 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['ProposalRead'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  list_models_api_models_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ModeModels'][];
+        };
+      };
+    };
+  };
+  set_model_api_models__mode__put: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        mode: 'live_chat' | 'deep_reasoning' | 'utility';
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ModelChoiceWrite'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ModeModels'];
         };
       };
       /** @description Validation Error */

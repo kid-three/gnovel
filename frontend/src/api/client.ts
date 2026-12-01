@@ -12,6 +12,7 @@ export type SessionSummary = Schemas['SessionSummary'];
 export type SessionDetail = Schemas['SessionDetail'];
 export type Proposal = Schemas['ProposalRead'];
 export type TurnResult = Schemas['TurnResult'];
+export type ModeModels = Schemas['ModeModels'];
 
 export const api = createClient<paths>({
   baseUrl: typeof window === 'undefined' ? '' : window.location.origin,

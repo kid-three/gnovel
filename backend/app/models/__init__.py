@@ -3,12 +3,14 @@
 from app.models.brainstorm import Proposal, SessionMessage
 from app.models.context import ContextDocument
 from app.models.logs import SessionLog, UsageRecord
+from app.models.settings import ModelChoice
 from app.models.story import Chapter, ImageVersion, Panel, Project, Scene, StoryBible
 
 __all__ = [
     "Chapter",
     "ContextDocument",
     "ImageVersion",
+    "ModelChoice",
     "Panel",
     "Project",
     "Proposal",

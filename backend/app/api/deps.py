@@ -3,10 +3,12 @@ from typing import Annotated
 from fastapi import Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import Settings, get_settings
 from app.db.base import Base
 from app.db.session import get_session
 from app.services.openrouter import OpenRouterClient, get_openrouter
 
+SettingsDep = Annotated[Settings, Depends(get_settings)]
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
 OpenRouterDep = Annotated[OpenRouterClient, Depends(get_openrouter)]
 

@@ -1,23 +1,24 @@
 """OpenRouter chat completions. Every call records a UsageRecord.
 
-Models come from settings per mode (live_chat, deep_reasoning, utility), never from callers.
+Callers name a mode (live_chat, deep_reasoning, utility), never a model: the model is the
+one the author picked in the app for that mode, from the options in config.
 """
 
 import logging
 from dataclasses import dataclass
 from decimal import Decimal
-from typing import Any, Literal
+from typing import Any
 
 import httpx
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings, get_settings
 from app.models import UsageRecord
+from app.services.model_choice import Mode, active_model
 from app.services.usage import record_usage
 
 logger = logging.getLogger(__name__)
 
-Mode = Literal["live_chat", "deep_reasoning", "utility"]
 ChatMessage = dict[str, str]
 
 
@@ -41,10 +42,6 @@ class OpenRouterClient:
         self._settings = settings
         self._transport = transport  # Tests pass an httpx.MockTransport.
 
-    def model_for(self, mode: Mode) -> str:
-        model: str = getattr(self._settings, f"openrouter_model_{mode}")
-        return model
-
     async def chat(
         self,
         session: AsyncSession,
@@ -56,7 +53,7 @@ class OpenRouterClient:
         response_format: dict[str, Any] | None = None,
     ) -> ChatResult:
         key = self._settings.openrouter_api_key
-        model = self.model_for(mode)
+        model = await active_model(session, self._settings, mode)
         if key is None or not key.get_secret_value():
             raise OpenRouterNotConfigured("OpenRouter API key is not set (OPENROUTER_API_KEY)")
         if not model:
