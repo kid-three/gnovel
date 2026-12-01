@@ -23,6 +23,12 @@ class Settings(BaseSettings):
     openrouter_api_key: SecretStr | None = None
     flux_api_key: SecretStr | None = None
 
+    deepgram_stt_model: str = "nova-3"
+    deepgram_tts_model: str = "aura-2-thalia-en"
+
+    flux_base_url: str = "https://api.bfl.ai/v1"
+    flux_model: str = "flux-kontext-pro"
+
     openrouter_base_url: str = "https://openrouter.ai/api/v1"
     openrouter_timeout_seconds: float = 120.0
 
