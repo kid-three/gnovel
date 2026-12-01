@@ -65,8 +65,8 @@ docker compose up -d --build
 | API docs (Swagger) | http://localhost:8000/docs |
 
 Compose runs `db` (Postgres), `redis`, `backend` (applies migrations on start), `worker`,
-`frontend` (Vite dev server) and `backup` (a nightly `pg_dump` into `./backups`).
-Generated images live in the `media` Docker volume.
+`frontend` (Vite dev server) and `backup` (every night: a `pg_dump` into `./backups` and a copy
+of new images into `./backups/media`). Generated images live in the `media` Docker volume.
 
 **Voice needs HTTPS** (browsers only give microphone access on HTTPS or localhost). On the
 Tailscale network, `tailscale serve --bg 5173` on the server gives you
@@ -77,6 +77,7 @@ Tailscale network, `tailscale serve --bg 5173` on the server gives you
 | Variable | Where to get it |
 |---|---|
 | `DEEPGRAM_API_KEY` | https://console.deepgram.com |
+| `DEEPGRAM_PROJECT_ID` | the Deepgram console (optional: the Usage page compares with Deepgram's own report) |
 | `OPENROUTER_API_KEY` | https://openrouter.ai/settings/keys |
 | `FLUX_API_KEY` | https://api.bfl.ai (docs: https://docs.bfl.ai) |
 

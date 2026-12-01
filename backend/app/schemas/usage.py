@@ -61,3 +61,32 @@ class SessionCostRead(BaseModel):
     session_id: int
     cost_usd: Decimal
     calls: int
+
+
+class ServiceAmounts(BaseModel):
+    stt_minutes: Decimal
+    tts_characters: int
+
+
+class DeepgramReported(ServiceAmounts):
+    requests: int
+
+
+class DeepgramRecorded(ServiceAmounts):
+    calls: int
+    cost_usd: Decimal
+
+
+class DeepgramCheck(BaseModel):
+    """The app's Deepgram records next to Deepgram's own report for the same days."""
+
+    start: date
+    end: date
+    recorded: DeepgramRecorded
+    reported: DeepgramReported | None  # None when the report could not be read
+    reported_error: str | None
+    estimated_usd: Decimal | None  # Deepgram's amounts at the prices in .env
+    billed_usd: Decimal | None  # Needs a key with the billing:read scope
+    billed_error: str | None
+    stt_cost_per_minute: Decimal
+    tts_cost_per_1k_chars: Decimal

@@ -109,6 +109,62 @@ function amount(record: Schemas['UsageRecordRead']) {
   return '';
 }
 
+/** Deepgram reports no price per call: compare our records with Deepgram's own report. */
+function DeepgramCheck({ days }: { days: number }) {
+  const check = useQuery({
+    queryKey: ['usage-deepgram', days],
+    queryFn: async () =>
+      unwrap(await api.GET('/api/usage/deepgram', { params: { query: { days: days || 366 } } })),
+  });
+  const data = check.data;
+  if (!data) return null;
+  const minutes = (value: string) => `${Number(value).toFixed(2)} min`;
+  return (
+    <section aria-label="Deepgram check" className="space-y-2">
+      <h2 className="text-sm font-medium text-zinc-300">Deepgram check</h2>
+      <table className="w-full text-left text-xs">
+        <thead className="text-zinc-500">
+          <tr>
+            <th className="py-1 pr-2 font-normal" />
+            <th className="py-1 pr-2 font-normal">Speech to text</th>
+            <th className="py-1 pr-2 font-normal">Text to speech</th>
+            <th className="py-1 text-right font-normal">Cost</th>
+          </tr>
+        </thead>
+        <tbody className="text-zinc-300">
+          <tr className="border-t border-zinc-800">
+            <th className="py-1 pr-2 font-normal text-zinc-400">This app recorded</th>
+            <td className="py-1 pr-2">{minutes(data.recorded.stt_minutes)}</td>
+            <td className="py-1 pr-2">{data.recorded.tts_characters} chars</td>
+            <td className="py-1 text-right tabular-nums">{formatCost(data.recorded.cost_usd)}</td>
+          </tr>
+          {data.reported && (
+            <tr className="border-t border-zinc-800">
+              <th className="py-1 pr-2 font-normal text-zinc-400">Deepgram counted</th>
+              <td className="py-1 pr-2">{minutes(data.reported.stt_minutes)}</td>
+              <td className="py-1 pr-2">{data.reported.tts_characters} chars</td>
+              <td className="py-1 text-right tabular-nums">
+                {data.billed_usd != null
+                  ? `${formatCost(data.billed_usd)} billed`
+                  : data.estimated_usd != null
+                    ? `≈ ${formatCost(data.estimated_usd)}`
+                    : ''}
+              </td>
+            </tr>
+          )}
+        </tbody>
+      </table>
+      <p className="text-xs text-zinc-500">
+        {data.start} to {data.end} (UTC), whole Deepgram project. Prices used: $
+        {data.stt_cost_per_minute}/min and ${data.tts_cost_per_1k_chars} per 1,000 chars.
+        {data.reported && data.billed_usd == null && ' ≈ is Deepgram’s amounts at those prices.'}
+      </p>
+      {data.reported_error && <p className="text-xs text-red-400">{data.reported_error}</p>}
+      {data.billed_error && <p className="text-xs text-zinc-500">{data.billed_error}</p>}
+    </section>
+  );
+}
+
 export function UsagePage() {
   const [days, setDays] = useState<number>(30);
   const [projectId, setProjectId] = useState<number | undefined>(undefined);
@@ -179,6 +235,7 @@ export function UsagePage() {
           <Bars title="By service" groups={data.by_service} />
           <Bars title="By model" groups={data.by_model} />
           <Bars title="By mode" groups={data.by_mode} />
+          {projectId === undefined && <DeepgramCheck days={days} />}
 
           <section aria-label="Costliest sessions" className="space-y-2">
             <h2 className="text-sm font-medium text-zinc-300">Costliest sessions</h2>
@@ -240,7 +297,8 @@ export function UsagePage() {
           </section>
           <p className="text-xs text-zinc-500">
             OpenRouter reports the exact cost of each call. Deepgram and Flux costs are computed
-            from the prices in the backend .env.
+            from the prices in the backend .env; the Deepgram check compares them with
+            Deepgram&rsquo;s own count.
           </p>
         </>
       )}

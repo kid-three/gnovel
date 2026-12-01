@@ -1,4 +1,4 @@
-# Status (1 December 2026)
+# Status (1 December 2026, evening)
 
 All six build steps are done, plus an in-app model switcher, Spanish/English support throughout,
 English translation of the dialogue, and importing your existing writing. Everything is running
@@ -10,30 +10,32 @@ transcription, Spanish reply, read aloud), image generation through the worker, 
 the export. Chapter review and import were tested only with mocks; they use the same background
 path as translation. The live testing cost about **$0.33** in total.
 
-## Before you start: three things I need from you
+## Done since your last check-in
 
-1. **Turn on HTTPS so the microphone works on your phone.** Browsers only allow the mic on HTTPS
-   (or on localhost). On kserv run:
+- **HTTPS:** you turned it on; voice works at https://kserv.taila7f642.ts.net.
+- **Merged:** `master` was fast-forwarded to `step-6-costs-export` and pushed. New work is on
+  the branch `deepgram-billing-media-backup` (not merged yet; say so and I'll fast-forward
+  `master` again).
+- **Deepgram check:** with `DEEPGRAM_PROJECT_ID` in `.env`, the Usage page now has a
+  *Deepgram check* section: what the app recorded next to what Deepgram itself counted
+  (minutes of speech-to-text, characters of text-to-speech) for the same days, plus an
+  estimate at the prices in `.env`.
+- **Images are backed up:** the nightly backup (03:00 UTC) now also copies new images into
+  `backups/media/` next to the database dumps.
 
-   ```bash
-   sudo tailscale serve --bg 5173
-   ```
+## One optional thing for you
 
-   Then open **https://kserv.taila7f642.ts.net** on your phone. If Tailscale says HTTPS
-   certificates are disabled, turn on MagicDNS and HTTPS in the Tailscale admin console
-   (DNS page) and run the command again. Plain `http://kserv:5173` still works for everything
-   except voice.
-2. **Decide how to merge the branches.** Nothing has been merged into `master` yet: it still sits
-   at step 1. The branches are stacked, each built on the one before:
-   `step-1-skeleton → step-2-data-model → step-3-brainstorm → step-4-voice (includes model-switcher)
-   → step-5-storyboard → step-6-costs-export`. The simplest option is to fast-forward `master` to
-   `step-6-costs-export` (`git checkout master && git merge --ff-only step-6-costs-export && git push`),
-   or open one pull request per step if you want to review them separately. Tell me which and I'll do it.
-3. **Check two prices.** Deepgram does not report what each call costs, so the Usage page computes
-   it from prices I set in `.env`: speech-to-text $0.0092/minute and text-to-speech
-   $0.030 per 1,000 characters. Compare them with your Deepgram plan and change
-   `DEEPGRAM_STT_COST_PER_MINUTE` / `DEEPGRAM_TTS_COST_PER_1K_CHARS` if they differ. OpenRouter
-   reports exact costs. Flux reported $0.04 per image, which matches.
+**Billed dollars from Deepgram.** Deepgram's billing report needs a key with the
+`billing:read` scope, and your current key doesn't have it, so the check shows Deepgram's
+*amounts* priced at the `.env` rates rather than the dollars it actually billed. If you want
+exact dollars: in the Deepgram console create a key with the Admin (or Owner) role and put
+it in `DEEPGRAM_API_KEY`, then `docker compose up -d backend worker`. Otherwise just compare
+the minutes and characters with your plan's prices now and then
+(`DEEPGRAM_STT_COST_PER_MINUTE`, `DEEPGRAM_TTS_COST_PER_1K_CHARS`).
+
+Note: Deepgram's numbers cover the whole Deepgram project, including my test calls and the
+throwaway test project I deleted (its records went with it), so they are higher than the
+app's for now.
 
 ## How to bring in what you have already written
 
@@ -112,8 +114,10 @@ If something fails, the error message is shown in the page. The backend log help
 
 ## Things worth knowing
 
-- **Images aren't in the nightly backup.** The backup dumps the database only. Images live in the
-  Docker volume `gnovel_media`; I can add them to the backup if you want.
+- **Backups:** every night at 03:00 UTC, `backups/` gets a database dump (seven days kept) and
+  any new images (`backups/media/`, kept even if you delete them in the app). Copy the
+  `backups/` folder off kserv now and then. Restore images by copying `backups/media/` back into
+  the `gnovel_media` volume.
 - **Image text:** Flux sometimes paints fake lettering on signs even though prompts ask for blank
   signs. Use **Edit** ("remove the text on the signs") or regenerate.
 - **Character consistency:** Flux Kontext takes one reference image. **Match previous panel** uses
@@ -129,7 +133,7 @@ If something fails, the error message is shown in the page. The backend log help
 
 ## What's next (suggestions)
 
-- Merge to `master` (see above) and tag a version.
+- Tag a version on `master`.
 - A production build (Caddy or nginx serving the built PWA, HTTPS) for the Hetzner move.
 - Editing panels inline in the Outline (today: through proposals or the add forms).
 - Lettering preview: speech balloons over approved images, in Spanish or English.

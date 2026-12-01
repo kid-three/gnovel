@@ -12,6 +12,7 @@ from collections import Counter
 from collections.abc import AsyncIterator, Callable
 from contextlib import AbstractAsyncContextManager, AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass, field
+from datetime import date
 from decimal import Decimal
 from typing import Any, Protocol
 from urllib.parse import urlencode
@@ -60,6 +61,15 @@ class Transcript:
     text: str
     language: str  # "en", "es" or "" when unknown
     audio_seconds: float
+
+
+@dataclass
+class ReportedUsage:
+    """Totals from Deepgram's usage report."""
+
+    stt_seconds: float
+    tts_characters: int
+    requests: int
 
 
 @dataclass
@@ -146,6 +156,10 @@ class DeepgramClient:
         self._settings = settings
         self._transport = transport  # Tests pass an httpx.MockTransport.
         self._connector = connector or _default_connector
+
+    @property
+    def settings(self) -> Settings:
+        return self._settings
 
     def _key(self) -> str:
         key = self._settings.deepgram_api_key
@@ -281,13 +295,53 @@ class DeepgramClient:
                 )
         return bytes(audio)
 
+    # --- Deepgram's own usage report (free management calls, no UsageRecord) ------------
+
+    def _project_path(self, report: str) -> str:
+        project = self._settings.deepgram_project_id
+        if not project:
+            raise DeepgramNotConfigured("Deepgram project id is not set (DEEPGRAM_PROJECT_ID)")
+        return f"/projects/{project}/{report}"
+
+    async def _report(self, path: str, start: date, end: date) -> dict[str, Any]:
+        headers = {"Authorization": f"Token {self._key()}"}
+        params = {"start": start.isoformat(), "end": end.isoformat()}
+        try:
+            async with httpx.AsyncClient(
+                base_url=self._settings.deepgram_base_url, timeout=30.0, transport=self._transport
+            ) as http:
+                response = await http.get(path, params=params, headers=headers)
+        except httpx.HTTPError as exc:
+            raise DeepgramError(f"Could not reach Deepgram: {type(exc).__name__}") from exc
+        if response.is_error:
+            raise DeepgramError(_error_message(response))
+        data = response.json()
+        return data if isinstance(data, dict) else {}
+
+    async def usage_report(self, start: date, end: date) -> ReportedUsage:
+        """What Deepgram counted for the project between two dates (UTC, inclusive)."""
+        data = await self._report(self._project_path("usage/breakdown"), start, end)
+        results = data.get("results") or []
+        return ReportedUsage(
+            stt_seconds=sum(float(r.get("hours") or 0) for r in results) * 3600,
+            tts_characters=int(sum(float(r.get("tts_characters") or 0) for r in results)),
+            requests=int(sum(float(r.get("requests") or 0) for r in results)),
+        )
+
+    async def billing_report(self, start: date, end: date) -> Decimal:
+        """What Deepgram billed, in USD. Needs a key with the billing:read scope."""
+        data = await self._report(self._project_path("billing/breakdown"), start, end)
+        return sum(
+            (Decimal(str(r.get("dollars") or 0)) for r in data.get("results") or []), Decimal(0)
+        )
+
 
 def _error_message(response: httpx.Response) -> str:
     try:
         data = response.json()
     except ValueError:
         data = {}
-    detail = data.get("err_msg") or data.get("message") if isinstance(data, dict) else None
+    detail = (data.get("err_msg") or data.get("message")) if isinstance(data, dict) else None
     return f"Deepgram error ({response.status_code}): {detail or response.reason_phrase}"
 
 

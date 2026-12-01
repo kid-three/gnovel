@@ -24,6 +24,8 @@ class Settings(BaseSettings):
     flux_api_key: SecretStr | None = None
 
     deepgram_base_url: str = "https://api.deepgram.com/v1"
+    # Project id (console URL or Settings): lets the Usage page read Deepgram's own usage report.
+    deepgram_project_id: str | None = None
     deepgram_ws_url: str = "wss://api.deepgram.com/v1"
     deepgram_stt_model: str = "nova-3"
     # "multi" lets the author switch between English and Spanish mid-sentence.

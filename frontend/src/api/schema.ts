@@ -592,6 +592,28 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/usage/deepgram': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Deepgram Check
+     * @description Compare what the app recorded for Deepgram with Deepgram's own report.
+     *
+     *     Covers whole UTC days: today and the `days - 1` days before it.
+     */
+    get: operations['deepgram_check_api_usage_deepgram_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -804,6 +826,56 @@ export interface components {
       day: string;
       /** Cost Usd */
       cost_usd: string;
+    };
+    /**
+     * DeepgramCheck
+     * @description The app's Deepgram records next to Deepgram's own report for the same days.
+     */
+    DeepgramCheck: {
+      /**
+       * Start
+       * Format: date
+       */
+      start: string;
+      /**
+       * End
+       * Format: date
+       */
+      end: string;
+      recorded: components['schemas']['DeepgramRecorded'];
+      reported: components['schemas']['DeepgramReported'] | null;
+      /** Reported Error */
+      reported_error: string | null;
+      /** Estimated Usd */
+      estimated_usd: string | null;
+      /** Billed Usd */
+      billed_usd: string | null;
+      /** Billed Error */
+      billed_error: string | null;
+      /** Stt Cost Per Minute */
+      stt_cost_per_minute: string;
+      /** Tts Cost Per 1K Chars */
+      tts_cost_per_1k_chars: string;
+    };
+    /** DeepgramRecorded */
+    DeepgramRecorded: {
+      /** Stt Minutes */
+      stt_minutes: string;
+      /** Tts Characters */
+      tts_characters: number;
+      /** Calls */
+      calls: number;
+      /** Cost Usd */
+      cost_usd: string;
+    };
+    /** DeepgramReported */
+    DeepgramReported: {
+      /** Stt Minutes */
+      stt_minutes: string;
+      /** Tts Characters */
+      tts_characters: number;
+      /** Requests */
+      requests: number;
     };
     /** EditImage */
     EditImage: {
@@ -2896,6 +2968,37 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['SessionCostRead'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  deepgram_check_api_usage_deepgram_get: {
+    parameters: {
+      query?: {
+        days?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DeepgramCheck'];
         };
       };
       /** @description Validation Error */

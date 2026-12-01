@@ -9,7 +9,8 @@ Last updated: 2026-12-01, end of build step 6.
 - All six build steps are done. Branches are stacked and pushed to
   git@github.com:kid-three/gnovel.git: step-1-skeleton → step-2-data-model → step-3-brainstorm →
   step-4-voice (model-switcher was fast-forwarded into it) → step-5-storyboard → step-6-costs-export.
-  **master is still at step 1**; the author decides how to merge (status.md asks).
+  master was fast-forwarded to step-6-costs-export (author's choice). Later work goes on new
+  branches; ask before fast-forwarding master again.
 - The author's working rules: new branch per build step; commit and push after every finished
   chunk; keep changes small; tests for services and routes; LLM story changes are proposals.
 - The author is away and works asynchronously: leave open questions in status.md.
@@ -67,7 +68,14 @@ Last updated: 2026-12-01, end of build step 6.
   `polling_url` until `status == "Ready"`, then download `result.sample` (a signed URL, no auth).
   About 5 s per image, $0.04. Flux treats "no text" as a request for text: prompts describe signs
   as blank instead, and `storyboard.clean_prompt` strips "no text/captions…" sentences.
-- The browser needs HTTPS for the mic. The suggested fix is `tailscale serve --bg 5173`
+- **Deepgram reports:** `GET /v1/projects/{id}/usage/breakdown` works with the current key
+  (hours, tts_characters, requests). `billing/breakdown` and `balances` return 403: they need
+  the `billing:read` scope (Admin/Owner key). `GET /api/usage/deepgram` uses both and degrades.
+  These management calls are free, so they record no UsageRecord.
+- **Backup container:** mount folders, not single files: editors replace a file's inode and a
+  single-file bind mount keeps serving the old one. BusyBox `cp -n`/`-u` skip existing
+  folders, so `scripts/pg-backup.sh` copies images file by file.
+- The browser needs HTTPS for the mic (author enabled `tailscale serve`; it works). The suggested fix is `tailscale serve --bg 5173`
   (https://kserv.taila7f642.ts.net). Vite `allowedHosts` already includes `.ts.net` and `kserv`.
 
 ## Deviations from CLAUDE.md (and why)
@@ -95,5 +103,5 @@ Last updated: 2026-12-01, end of build step 6.
 
 ## Ideas not done yet (also in status.md)
 
-Production build for Hetzner (Caddy + built PWA), media in backups, inline panel editing in the
+Production build for Hetzner (Caddy + built PWA), inline panel editing in the
 Outline, a lettering preview over approved images, pushing job progress over a WebSocket.

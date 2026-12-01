@@ -205,6 +205,18 @@ describe('UsagePage', () => {
         const days = Number(new URL(request.url).searchParams.get('days'));
         return summary(days || null);
       },
+      'GET /api/usage/deepgram': {
+        start: '2026-11-25',
+        end: '2026-12-01',
+        recorded: { stt_minutes: '0.05', tts_characters: 387, calls: 2, cost_usd: '0.012082' },
+        reported: { stt_minutes: '0.33', tts_characters: 649, requests: 13 },
+        reported_error: null,
+        estimated_usd: '0.022473',
+        billed_usd: null,
+        billed_error: 'Billed dollars need a Deepgram key with the billing:read scope.',
+        stt_cost_per_minute: '0.0092',
+        tts_cost_per_1k_chars: '0.03',
+      },
     });
     renderApp('/usage');
     expect(await screen.findByText('$1.23')).toBeInTheDocument();
@@ -215,6 +227,10 @@ describe('UsagePage', () => {
       '/projects/3/session?s=9',
     );
     expect(screen.getByRole('cell', { name: '1 image' })).toBeInTheDocument();
+    const deepgram = await screen.findByRole('region', { name: 'Deepgram check' });
+    expect(within(deepgram).getByText('0.33 min')).toBeInTheDocument();
+    expect(within(deepgram).getByText('649 chars')).toBeInTheDocument();
+    expect(within(deepgram).getByText(/billing:read/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'All time' }));
     expect(await screen.findByText('$9.99')).toBeInTheDocument();
