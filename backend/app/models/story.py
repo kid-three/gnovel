@@ -1,6 +1,7 @@
+from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import ForeignKey, Index, Integer, String, Text, UniqueConstraint, text
+from sqlalchemy import ForeignKey, Index, Integer, Numeric, String, Text, UniqueConstraint, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -99,9 +100,26 @@ class ImageVersion(TimestampMixin, Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     panel_id: Mapped[int] = mapped_column(ForeignKey("panels.id", ondelete="CASCADE"), index=True)
     version: Mapped[int] = mapped_column(Integer)
-    prompt: Mapped[str] = mapped_column(Text)
-    image_path: Mapped[str] = mapped_column(String(500))
+    prompt: Mapped[str] = mapped_column(Text)  # English prompt sent to Flux
+    image_path: Mapped[str] = mapped_column(String(500))  # relative to media_dir; "" until ready
     is_approved: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
+    status: Mapped[str] = mapped_column(
+        String(20), default="queued", server_default="ready"
+    )  # queued | running | ready | failed
+    error: Mapped[str] = mapped_column(Text, default="", server_default="")
+    # new: from text | edit: change source_version by `instruction` | continue: the
+    # previous panel's approved image as reference, for consistent characters and style
+    kind: Mapped[str] = mapped_column(String(20), default="new", server_default="new")
+    instruction: Mapped[str] = mapped_column(Text, default="", server_default="")
+    source_version_id: Mapped[int | None] = mapped_column(
+        ForeignKey("image_versions.id", ondelete="SET NULL")
+    )
+    aspect_ratio: Mapped[str] = mapped_column(String(10), default="4:3", server_default="4:3")
+    model: Mapped[str] = mapped_column(String(100), default="", server_default="")
+    seed: Mapped[int | None] = mapped_column(Integer)
+    cost_usd: Mapped[Decimal] = mapped_column(
+        Numeric(12, 6), default=Decimal(0), server_default="0"
+    )
 
     panel: Mapped[Panel] = relationship(back_populates="image_versions")
 

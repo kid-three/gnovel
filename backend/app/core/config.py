@@ -38,6 +38,13 @@ class Settings(BaseSettings):
 
     flux_base_url: str = "https://api.bfl.ai/v1"
     flux_model: str = "flux-kontext-pro"
+    # Used when Black Forest Labs does not report a cost: kontext-pro is $0.04 an image.
+    flux_cost_per_image_usd: float = 0.04
+    flux_poll_seconds: float = 1.5
+    flux_timeout_seconds: float = 300.0
+
+    # Generated images live here; served at /media.
+    media_dir: str = "/app/media"
 
     openrouter_base_url: str = "https://openrouter.ai/api/v1"
     openrouter_timeout_seconds: float = 120.0

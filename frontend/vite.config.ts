@@ -35,6 +35,7 @@ export default defineConfig({
     proxy: {
       '/health': backendUrl,
       '/api': backendUrl,
+      '/media': backendUrl,
       '/ws': { target: backendUrl, ws: true },
     },
   },

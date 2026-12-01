@@ -1,7 +1,18 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 
-from app.api import context, health, models, outline, projects, proposals, sessions, voice
+from app.api import (
+    context,
+    health,
+    images,
+    models,
+    outline,
+    projects,
+    proposals,
+    sessions,
+    voice,
+)
 from app.core.config import get_settings
 
 
@@ -25,6 +36,9 @@ def create_app() -> FastAPI:
     app.include_router(proposals.router)
     app.include_router(models.router)
     app.include_router(voice.router)
+    app.include_router(images.router)
+    # Generated panel images. check_dir=False: the folder appears with the first image.
+    app.mount("/media", StaticFiles(directory=settings.media_dir, check_dir=False), name="media")
     return app
 
 

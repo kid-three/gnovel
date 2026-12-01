@@ -44,11 +44,34 @@ services:
       - ./backend/tests:/app/tests
       - ./backend/migrations:/app/migrations
       - ./backend/alembic.ini:/app/alembic.ini
+      - media:/app/media
     depends_on:
       db:
         condition: service_healthy
       redis:
         condition: service_healthy
+
+  # Background jobs (panel image rendering) from the Redis queue.
+  worker:
+    build: ./backend
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgresql+asyncpg://gnovel:gnovel@db:5432/gnovel}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+    command: ["uv", "run", "--no-sync", "arq", "app.jobs.worker.WorkerSettings", "--watch", "app"]
+    volumes:
+      - ./backend/app:/app/app
+      - media:/app/media
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      backend:
+        condition: service_started
 
   frontend:
     build: ./frontend
@@ -86,3 +109,4 @@ services:
 volumes:
   pgdata:
   redisdata:
+  media:

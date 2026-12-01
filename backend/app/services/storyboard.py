@@ -1,0 +1,287 @@
+"""Storyboard: write image prompts, render panel image versions with Flux, approve one.
+
+Rendering runs in the ARQ worker (app.jobs). The API only queues versions.
+"""
+
+import logging
+import re
+from dataclasses import dataclass
+from decimal import Decimal
+from pathlib import Path
+
+from sqlalchemy import func, select, update
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
+
+from app.models import Chapter, ImageVersion, Panel, Project, Scene, StoryBible
+from app.services.flux import FluxClient, FluxError
+from app.services.openrouter import OpenRouterClient, OpenRouterError
+
+logger = logging.getLogger(__name__)
+
+PROMPT_INSTRUCTIONS = """\
+You write prompts for the FLUX Kontext image model, one graphic novel panel at a time.
+Write in English even when the story notes are in Spanish. The image model does not know \
+the characters: never rely on a name alone, describe each character's look (age, build, \
+face, hair, clothing) from the story bible every time. Describe the shot (framing, camera \
+angle), the action, the setting, lighting and mood, and the art style from the style \
+notes. The story takes place in Mexico: make streets, buildings, signage, food, clothing \
+and people recognisably Mexican unless the notes say otherwise. The image must contain \
+no readable text, but the model ignores negative wording, so never write "no text": \
+instead describe any signs as blank, weathered or out of focus, and leave room for \
+speech balloons to be added later. One paragraph, under 130 words. Answer with the \
+prompt only."""
+
+EDIT_INSTRUCTIONS = """\
+You turn an author's request into an edit instruction for the FLUX Kontext image model, \
+which changes an existing graphic novel panel. Write in English even if the request is in \
+Spanish. Say exactly what to change and add that everything else (characters' faces, \
+clothing, art style, composition) stays the same. One or two sentences. Answer with the \
+instruction only."""
+
+CONTINUE_PREFIX = (
+    "Use the reference image only for the characters' appearance and the art style; "
+    "draw a new scene: "
+)
+
+
+class StoryboardError(Exception):
+    pass
+
+
+@dataclass
+class PanelContext:
+    panel: Panel
+    scene: Scene
+    chapter: Chapter
+    project: Project
+    bible: StoryBible | None
+
+
+async def panel_context(session: AsyncSession, panel_id: int) -> PanelContext:
+    panel = await session.get(Panel, panel_id)
+    if panel is None:
+        raise StoryboardError(f"Panel {panel_id} not found")
+    scene = await session.get(Scene, panel.scene_id)
+    assert scene is not None
+    chapter = await session.get(Chapter, scene.chapter_id)
+    assert chapter is not None
+    project = await session.get(Project, chapter.project_id)
+    assert project is not None
+    bible = await session.scalar(select(StoryBible).where(StoryBible.project_id == project.id))
+    return PanelContext(panel, scene, chapter, project, bible)
+
+
+def _mentions(name: str, text: str) -> bool:
+    return bool(name) and re.search(rf"\b{re.escape(name)}\b", text, re.IGNORECASE) is not None
+
+
+def describe_panel(ctx: PanelContext) -> str:
+    """What the prompt writer reads: the panel, its scene, and the bible entries it needs."""
+    text = " ".join([ctx.panel.description, ctx.panel.dialogue, ctx.scene.summary])
+    lines = [
+        f"Graphic novel: {ctx.project.title}",
+        f"Scene: {ctx.scene.title}. {ctx.scene.summary}".strip(),
+        f"Panel description: {ctx.panel.description or '(none)'}",
+    ]
+    if ctx.panel.dialogue:
+        lines.append(f"Dialogue (for emotion only; do not draw text): {ctx.panel.dialogue}")
+    if ctx.bible is not None:
+        characters = [c for c in ctx.bible.characters if _mentions(str(c.get("name")), text)]
+        locations = [loc for loc in ctx.bible.locations if _mentions(str(loc.get("name")), text)]
+        if characters:
+            lines.append("Characters in this panel:")
+            lines += [f"- {c.get('name')}: {c.get('description', '')}" for c in characters]
+        if locations:
+            lines.append("Locations:")
+            lines += [f"- {loc.get('name')}: {loc.get('description', '')}" for loc in locations]
+        if ctx.bible.style_notes:
+            lines.append(f"Art style notes: {ctx.bible.style_notes}")
+    return "\n".join(lines)
+
+
+async def write_image_prompt(
+    session: AsyncSession, openrouter: OpenRouterClient, panel_id: int
+) -> str:
+    ctx = await panel_context(session, panel_id)
+    result = await openrouter.chat(
+        session,
+        mode="utility",
+        messages=[
+            {"role": "system", "content": PROMPT_INSTRUCTIONS},
+            {"role": "user", "content": describe_panel(ctx)},
+        ],
+        task="image_prompt",
+        project_id=ctx.project.id,
+    )
+    return result.content.strip().strip('"')
+
+
+async def write_edit_prompt(
+    session: AsyncSession, openrouter: OpenRouterClient, project_id: int, instruction: str
+) -> str:
+    result = await openrouter.chat(
+        session,
+        mode="utility",
+        messages=[
+            {"role": "system", "content": EDIT_INSTRUCTIONS},
+            {"role": "user", "content": instruction},
+        ],
+        task="image_edit_prompt",
+        project_id=project_id,
+    )
+    return result.content.strip().strip('"')
+
+
+async def previous_approved(session: AsyncSession, panel: Panel) -> ImageVersion | None:
+    """The approved image of the nearest earlier panel in reading order, if any."""
+    ctx = await panel_context(session, panel.id)
+    project = await session.scalar(
+        select(Project)
+        .where(Project.id == ctx.project.id)
+        .options(
+            selectinload(Project.chapters).selectinload(Chapter.scenes).selectinload(Scene.panels)
+        )
+    )
+    assert project is not None
+    order = [p.id for c in project.chapters for s in c.scenes for p in s.panels]
+    earlier = order[: order.index(panel.id)]
+    if not earlier:
+        return None
+    approved = {
+        v.panel_id: v
+        for v in await session.scalars(
+            select(ImageVersion).where(ImageVersion.panel_id.in_(earlier), ImageVersion.is_approved)
+        )
+    }
+    for panel_id in reversed(earlier):
+        if panel_id in approved:
+            return approved[panel_id]
+    return None
+
+
+async def create_version(
+    session: AsyncSession,
+    panel_id: int,
+    *,
+    kind: str,
+    prompt: str = "",
+    instruction: str = "",
+    aspect_ratio: str = "4:3",
+    source_version_id: int | None = None,
+) -> ImageVersion:
+    """Add a queued version (numbered after the panel's last one). The caller commits."""
+    # Lock the panel row so two requests cannot take the same version number.
+    await session.scalar(select(Panel.id).where(Panel.id == panel_id).with_for_update())
+    last = await session.scalar(
+        select(func.max(ImageVersion.version)).where(ImageVersion.panel_id == panel_id)
+    )
+    version = ImageVersion(
+        panel_id=panel_id,
+        version=(last or 0) + 1,
+        kind=kind,
+        prompt=prompt,
+        instruction=instruction,
+        aspect_ratio=aspect_ratio,
+        source_version_id=source_version_id,
+        image_path="",
+        status="queued",
+    )
+    session.add(version)
+    await session.flush()
+    return version
+
+
+async def render_version(
+    session: AsyncSession,
+    flux: FluxClient,
+    openrouter: OpenRouterClient,
+    version_id: int,
+    media_dir: Path,
+) -> ImageVersion:
+    """Write the prompt if needed, call Flux, save the file. Marks failures on the row."""
+    version = await session.get(ImageVersion, version_id)
+    if version is None or version.status not in ("queued", "running"):
+        raise StoryboardError(f"Image version {version_id} is not waiting to render")
+    ctx = await panel_context(session, version.panel_id)
+    version.status = "running"
+    await session.commit()
+
+    try:
+        input_image: bytes | None = None
+        if version.kind == "edit":
+            source = (
+                await session.get(ImageVersion, version.source_version_id)
+                if version.source_version_id
+                else None
+            )
+            if source is None or not source.image_path:
+                raise StoryboardError("The image to edit is gone")
+            input_image = (media_dir / source.image_path).read_bytes()
+            if not version.prompt:
+                version.prompt = await write_edit_prompt(
+                    session, openrouter, ctx.project.id, version.instruction
+                )
+        else:
+            if not version.prompt:
+                version.prompt = await write_image_prompt(session, openrouter, ctx.panel.id)
+            if version.kind == "continue":
+                source = (
+                    await session.get(ImageVersion, version.source_version_id)
+                    if version.source_version_id
+                    else None
+                )
+                if source is None or not source.image_path:
+                    raise StoryboardError("The reference panel image is gone")
+                input_image = (media_dir / source.image_path).read_bytes()
+        await session.commit()  # Keep the prompt (and its UsageRecord) even if Flux fails.
+
+        flux_prompt = (
+            CONTINUE_PREFIX + version.prompt if version.kind == "continue" else version.prompt
+        )
+        image = await flux.generate(
+            session,
+            prompt=flux_prompt,
+            aspect_ratio=version.aspect_ratio,
+            input_image=input_image,
+            project_id=ctx.project.id,
+        )
+        relative = Path(
+            f"projects/{ctx.project.id}/panels/{ctx.panel.id}/v{version.version}-{version.id}.png"
+        )
+        path = media_dir / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(image.data)
+
+        version.image_path = relative.as_posix()
+        version.seed = image.seed
+        version.model = image.usage.model or ""
+        version.cost_usd = image.usage.cost_usd
+        version.status = "ready"
+        version.error = ""
+    except (StoryboardError, FluxError, OpenRouterError, OSError) as exc:
+        logger.warning("Rendering image version %s failed: %s", version_id, exc)
+        version.status = "failed"
+        version.error = str(exc)
+    await session.commit()
+    return version
+
+
+async def approve(session: AsyncSession, version: ImageVersion) -> Decimal:
+    """Make this the panel's approved image. Returns what the panel's images cost so far."""
+    if version.status != "ready":
+        raise StoryboardError("Only a finished image can be approved")
+    await session.execute(
+        update(ImageVersion)
+        .where(ImageVersion.panel_id == version.panel_id, ImageVersion.is_approved)
+        .values(is_approved=False)
+    )
+    await session.flush()
+    version.is_approved = True
+    await session.flush()
+    total = await session.scalar(
+        select(func.coalesce(func.sum(ImageVersion.cost_usd), 0)).where(
+            ImageVersion.panel_id == version.panel_id
+        )
+    )
+    return Decimal(str(total))
