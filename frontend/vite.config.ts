@@ -30,6 +30,8 @@ export default defineConfig({
   server: {
     host: true,
     port: 5173,
+    // Reached over Tailscale by machine name or its HTTPS (tailscale serve) name.
+    allowedHosts: ['.ts.net', 'kserv'],
     proxy: {
       '/health': backendUrl,
       '/api': backendUrl,

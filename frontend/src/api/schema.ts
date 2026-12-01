@@ -358,6 +358,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/messages/{message_id}/speech': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Speak Message
+     * @description Read a message aloud (MP3), with the voice for its language.
+     */
+    post: operations['speak_message_api_messages__message_id__speech_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -571,6 +591,13 @@ export interface components {
       role: 'user' | 'assistant';
       /** Content */
       content: string;
+      /** Language */
+      language: string;
+      /**
+       * Channel
+       * @enum {string}
+       */
+      channel: 'text' | 'voice';
       /**
        * Created At
        * Format: date-time
@@ -1991,6 +2018,37 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['ModeModels'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  speak_message_api_messages__message_id__speech_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        message_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'audio/mpeg': unknown;
         };
       };
       /** @description Validation Error */

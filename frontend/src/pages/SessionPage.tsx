@@ -1,11 +1,20 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+} from 'react';
 import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { api, unwrap, type TurnResult } from '../api/client';
 import { ProposalCard } from '../components/ProposalCard';
+import { VoicePanel } from '../components/VoicePanel';
 import { lastProjectId, rememberProject } from '../lastProject';
 import { outlineNames } from '../proposals';
+import { useVoice } from '../voice/useVoice';
 
 /** /session: open the last project's session page, or go pick a project. */
 export function SessionRedirect() {
@@ -24,6 +33,7 @@ export function SessionPage() {
   const queryClient = useQueryClient();
   const [draft, setDraft] = useState('');
   const [lastTurn, setLastTurn] = useState<TurnResult | null>(null);
+  const [talking, setTalking] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
   const projectParams = { params: { path: { project_id: projectId } } };
 
@@ -86,6 +96,29 @@ export function SessionPage() {
       queryClient.invalidateQueries({ queryKey: ['sessions', projectId] });
     },
   });
+
+  const sessionIdRef = useRef(sessionId);
+  sessionIdRef.current = sessionId;
+  const voice = useVoice({
+    ensureSession: useCallback(async () => {
+      if (sessionIdRef.current !== undefined) return sessionIdRef.current;
+      return (await createSession.mutateAsync()).id;
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []),
+    onTurn: (turn) => {
+      setLastTurn(turn);
+      queryClient.invalidateQueries({ queryKey: ['session'] });
+      queryClient.invalidateQueries({ queryKey: ['sessions', projectId] });
+    },
+  });
+  const closeVoice = voice.close;
+  // A voice socket belongs to one session: close it when the author switches session
+  // (not when the first session is created for it).
+  const voiceSessionId = useRef(sessionId);
+  useEffect(() => {
+    if (voiceSessionId.current !== undefined && voiceSessionId.current !== sessionId) closeVoice();
+    voiceSessionId.current = sessionId;
+  }, [sessionId, closeVoice]);
 
   const resolve = useMutation({
     mutationFn: async ({ id, action }: { id: number; action: 'accept' | 'reject' }) => {
@@ -165,6 +198,17 @@ export function SessionPage() {
           </select>
           <button
             type="button"
+            aria-pressed={talking}
+            onClick={() => {
+              if (talking) voice.close();
+              setTalking(!talking);
+            }}
+            className={`rounded-lg border px-3 py-1.5 text-sm ${talking ? 'border-amber-400 text-amber-400' : 'border-zinc-700'}`}
+          >
+            {talking ? 'Type' : 'Talk'}
+          </button>
+          <button
+            type="button"
             onClick={() => createSession.mutate()}
             disabled={createSession.isPending}
             className="rounded-lg border border-zinc-700 px-3 py-1.5 text-sm disabled:opacity-40"
@@ -195,6 +239,16 @@ export function SessionPage() {
             >
               {message.content}
             </p>
+            {message.role === 'assistant' && (
+              <button
+                type="button"
+                onClick={() => void voice.speak(message.id)}
+                aria-label="Read aloud"
+                className="text-xs text-zinc-500 hover:text-zinc-300"
+              >
+                🔊 Listen
+              </button>
+            )}
             {proposalsByMessage.get(message.id)?.map((proposal) => (
               <ProposalCard
                 key={proposal.id}
@@ -228,27 +282,33 @@ export function SessionPage() {
       {resolve.isError && <p className="text-sm text-red-400">{resolve.error.message}</p>}
       <div ref={bottomRef} />
 
-      <form
-        onSubmit={submit}
-        className="sticky bottom-[calc(2.75rem+env(safe-area-inset-bottom))] flex items-end gap-2 bg-zinc-900 py-2"
-      >
-        <textarea
-          aria-label="Message"
-          value={draft}
-          onChange={(event) => setDraft(event.target.value)}
-          onKeyDown={onKeyDown}
-          rows={2}
-          placeholder="What are you thinking about?"
-          className="min-w-0 flex-1 resize-none rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2 text-sm placeholder:text-zinc-500 focus:border-amber-400 focus:outline-none"
-        />
-        <button
-          type="submit"
-          disabled={send.isPending || !draft.trim()}
-          className="rounded-lg bg-amber-500 px-4 py-2 text-sm font-medium text-zinc-900 disabled:opacity-40"
+      {talking ? (
+        <div className="sticky bottom-[calc(2.75rem+env(safe-area-inset-bottom))] bg-zinc-900 py-3">
+          <VoicePanel voice={voice} />
+        </div>
+      ) : (
+        <form
+          onSubmit={submit}
+          className="sticky bottom-[calc(2.75rem+env(safe-area-inset-bottom))] flex items-end gap-2 bg-zinc-900 py-2"
         >
-          Send
-        </button>
-      </form>
+          <textarea
+            aria-label="Message"
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            onKeyDown={onKeyDown}
+            rows={2}
+            placeholder="What are you thinking about?"
+            className="min-w-0 flex-1 resize-none rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2 text-sm placeholder:text-zinc-500 focus:border-amber-400 focus:outline-none"
+          />
+          <button
+            type="submit"
+            disabled={send.isPending || !draft.trim()}
+            className="rounded-lg bg-amber-500 px-4 py-2 text-sm font-medium text-zinc-900 disabled:opacity-40"
+          >
+            Send
+          </button>
+        </form>
+      )}
     </div>
   );
 }

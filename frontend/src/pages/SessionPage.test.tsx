@@ -122,4 +122,44 @@ describe('SessionPage', () => {
     expect(await screen.findByText('OpenRouter API key is not set')).toBeInTheDocument();
     expect(requests(fetchMock, 'POST', '/api/projects/3/sessions')).toHaveLength(1);
   });
+
+  it('switches to voice mode and explains when the mic is unavailable', async () => {
+    mockFetch(routes);
+    renderApp('/projects/3/session');
+    await screen.findByText('A storm.');
+    fireEvent.click(screen.getByRole('button', { name: 'Talk' }));
+    // jsdom has no microphone or secure context, like a plain-HTTP phone browser.
+    expect(await screen.findByText(/Voice needs a secure \(HTTPS\) address/)).toBeInTheDocument();
+    expect(screen.queryByLabelText('Message')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Type' }));
+    expect(screen.getByLabelText('Message')).toBeInTheDocument();
+  });
+
+  it('reads an assistant message aloud', async () => {
+    const play = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal(
+      'Audio',
+      class {
+        src = '';
+        onended: (() => void) | null = null;
+        onpause: (() => void) | null = null;
+        play() {
+          return play().then(() => setTimeout(() => this.onended?.(), 0));
+        }
+        pause() {}
+      },
+    );
+    URL.createObjectURL = vi.fn(() => 'blob:speech');
+    URL.revokeObjectURL = vi.fn();
+    const fetchMock = mockFetch({
+      ...routes,
+      'POST /api/messages/2/speech': () =>
+        new Response(new Blob(['mp3']), { headers: { 'Content-Type': 'audio/mpeg' } }),
+    });
+    renderApp('/projects/3/session');
+    await screen.findByText('A storm.');
+    fireEvent.click(screen.getByRole('button', { name: 'Read aloud' }));
+    await waitFor(() => expect(play).toHaveBeenCalled());
+    expect(requests(fetchMock, 'POST', '/api/messages/2/speech')).toHaveLength(1);
+  });
 });
