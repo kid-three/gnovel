@@ -68,11 +68,13 @@ class SceneRead(ORMModel):
 class PanelCreate(BaseModel):
     description: str = ""
     dialogue: str = ""
+    dialogue_en: str = ""
 
 
 class PanelUpdate(BaseModel):
     description: str | None = None
     dialogue: str | None = None
+    dialogue_en: str | None = None
 
 
 class PanelRead(ORMModel):
@@ -81,6 +83,7 @@ class PanelRead(ORMModel):
     position: int
     description: str
     dialogue: str
+    dialogue_en: str
 
 
 # --- Outline (nested tree) ---

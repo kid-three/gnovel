@@ -74,6 +74,8 @@ class Panel(TimestampMixin, Base):
     position: Mapped[int] = mapped_column(Integer)
     description: Mapped[str] = mapped_column(Text, default="", server_default="")
     dialogue: Mapped[str] = mapped_column(Text, default="", server_default="")
+    # English translation of the dialogue, for the English edition. Names stay Spanish.
+    dialogue_en: Mapped[str] = mapped_column(Text, default="", server_default="")
 
     scene: Mapped[Scene] = relationship(back_populates="panels")
     image_versions: Mapped[list["ImageVersion"]] = relationship(

@@ -1,8 +1,13 @@
+from pathlib import Path
+from typing import Literal
+
 from fastapi import APIRouter, status
+from fastapi.responses import FileResponse
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
+from starlette.background import BackgroundTask
 
-from app.api.deps import SessionDep, get_or_404
+from app.api.deps import SessionDep, SettingsDep, get_or_404
 from app.models import Chapter, Project, Scene, StoryBible
 from app.schemas.story import (
     ProjectCreate,
@@ -12,6 +17,7 @@ from app.schemas.story import (
     StoryBibleRead,
     StoryBibleWrite,
 )
+from app.services.export import build_export
 
 router = APIRouter(prefix="/api/projects", tags=["projects"])
 
@@ -96,3 +102,25 @@ async def replace_story_bible(
     await session.commit()
     await session.refresh(bible)
     return bible
+
+
+@router.get(
+    "/{project_id}/export",
+    response_class=FileResponse,
+    responses={200: {"content": {"application/zip": {}}}},
+)
+async def export_project(
+    project_id: int,
+    session: SessionDep,
+    settings: SettingsDep,
+    language: Literal["es", "en", "both"] = "both",
+) -> FileResponse:
+    """Download the artist package: script, story bible and approved images (ZIP)."""
+    await get_or_404(session, Project, project_id)
+    path, filename = await build_export(session, project_id, language, Path(settings.media_dir))
+    return FileResponse(
+        path,
+        media_type="application/zip",
+        filename=filename,
+        background=BackgroundTask(path.unlink, missing_ok=True),
+    )

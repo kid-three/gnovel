@@ -11,6 +11,8 @@ from app.api import (
     projects,
     proposals,
     sessions,
+    tasks,
+    usage,
     voice,
 )
 from app.core.config import get_settings
@@ -37,6 +39,8 @@ def create_app() -> FastAPI:
     app.include_router(models.router)
     app.include_router(voice.router)
     app.include_router(images.router)
+    app.include_router(tasks.router)
+    app.include_router(usage.router)
     # Generated panel images. check_dir=False: the folder appears with the first image.
     app.mount("/media", StaticFiles(directory=settings.media_dir, check_dir=False), name="media")
     return app

@@ -16,7 +16,7 @@ class SessionSummary(BaseModel):
 
     id: int
     project_id: int
-    channel: Literal["text", "voice"]
+    channel: Literal["text", "voice", "review", "import", "translate"]
     title: str
     started_at: datetime
     ended_at: datetime | None

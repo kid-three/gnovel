@@ -42,6 +42,10 @@ class OpenRouterClient:
         self._settings = settings
         self._transport = transport  # Tests pass an httpx.MockTransport.
 
+    @property
+    def settings(self) -> Settings:
+        return self._settings
+
     async def chat(
         self,
         session: AsyncSession,

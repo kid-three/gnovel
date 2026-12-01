@@ -19,6 +19,7 @@ class _Op(BaseModel):
 class NewPanel(_Op):
     description: str = ""
     dialogue: str = ""
+    dialogue_en: str = ""
 
 
 class NewScene(_Op):
@@ -67,6 +68,7 @@ class AddPanel(_Op):
     scene_id: int
     description: str = ""
     dialogue: str = ""
+    dialogue_en: str = ""
 
 
 class UpdatePanel(_Op):
@@ -74,6 +76,7 @@ class UpdatePanel(_Op):
     panel_id: int
     description: str | None = None
     dialogue: str | None = None
+    dialogue_en: str | None = None
 
 
 class UpsertCharacter(_Op):

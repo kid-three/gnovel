@@ -50,6 +50,9 @@ into one proposal with a one-line summary. Do not repeat proposals that are alre
 pending or were rejected unless asked. Refer to existing items by the ids in the \
 outline below. Only propose what the author wants; most turns need no proposal.
 
+"""
+
+REPLY_FORMAT = """\
 Answer with a single JSON object and nothing else:
 {"reply": "<what you say to the author>", "language": "en", \
 "proposals": [{"summary": "...", "operations": [...]}]}
@@ -60,8 +63,9 @@ Operation types ("op" field):
 - update_chapter: chapter_id, title?, summary?
 - add_scene: chapter_id, title, summary, panels? [{description, dialogue}]
 - update_scene: scene_id, title?, summary?
-- add_panel: scene_id, description, dialogue
-- update_panel: panel_id, description?, dialogue?
+- add_panel: scene_id, description, dialogue, dialogue_en?
+- update_panel: panel_id, description?, dialogue?, dialogue_en? (dialogue_en: English \
+translation of the dialogue for the English edition)
 - upsert_character: name, description (replaces the description of a character with that name)
 - upsert_location: name, description
 - add_world_rule: rule
@@ -80,8 +84,11 @@ def response_format() -> dict[str, Any]:
     }
 
 
-async def build_story_context(session: AsyncSession, project_id: int) -> str:
-    """The project as the model sees it: outline with ids, story bible, uploaded notes."""
+async def build_story_context(
+    session: AsyncSession, project_id: int, *, notes_budget: int = CONTEXT_CHAR_BUDGET
+) -> str:
+    """The project as the model sees it: outline with ids, story bible, uploaded notes
+    (up to notes_budget characters in all; 0 leaves the notes out)."""
     project = await session.scalar(
         select(Project)
         .where(Project.id == project_id)
@@ -119,6 +126,8 @@ async def build_story_context(session: AsyncSession, project_id: int) -> str:
                 text = panel.description or "(no description)"
                 if panel.dialogue:
                     text += f" | Dialogue: {panel.dialogue}"
+                if panel.dialogue_en:
+                    text += f" | English: {panel.dialogue_en}"
                 lines.append(f"    Panel {pi} [panel_id={panel.id}]: {text}")
 
     lines.append("\n# Story bible")
@@ -137,9 +146,9 @@ async def build_story_context(session: AsyncSession, project_id: int) -> str:
         if bible.style_notes:
             lines.append(f"Style notes: {bible.style_notes}")
 
-    if documents:
+    if documents and notes_budget > 0:
         lines.append("\n# Author's notes (uploaded context)")
-        per_doc = CONTEXT_CHAR_BUDGET // len(documents)
+        per_doc = notes_budget // len(documents)
         for doc in documents:
             text = doc.text if len(doc.text) <= per_doc else doc.text[:per_doc] + "\n[…truncated]"
             lines.append(f"## {doc.filename}\n{text}")
@@ -165,7 +174,9 @@ async def build_messages(
         proposals.setdefault(proposal.message_id, []).append(proposal)
 
     story = await build_story_context(session, project_id)
-    messages: list[ChatMessage] = [{"role": "system", "content": f"{INSTRUCTIONS}\n{story}"}]
+    messages: list[ChatMessage] = [
+        {"role": "system", "content": f"{INSTRUCTIONS}\n{REPLY_FORMAT}\n{story}"}
+    ]
     for message in reversed(history):
         content = message.content
         # Remind the model what it proposed and what the author decided.
@@ -264,6 +275,34 @@ def guess_language(text: str) -> Literal["en", "es"] | None:
 TITLE_LENGTH = 60
 
 
+async def add_reply(
+    session: AsyncSession, log: SessionLog, reply: BrainstormReply, *, channel: str = "text"
+) -> tuple[SessionMessage, list[Proposal]]:
+    """Add the assistant's message and its proposals to the session. The caller commits."""
+    message = SessionMessage(
+        session_log_id=log.id,
+        role="assistant",
+        content=reply.reply or ("Here is a proposal." if reply.proposals else "…"),
+        channel=channel,
+        language=reply.language or "",
+    )
+    session.add(message)
+    await session.flush()
+    proposals = [
+        Proposal(
+            project_id=log.project_id,
+            session_log_id=log.id,
+            message_id=message.id,
+            summary=draft.summary,
+            operations=[op.model_dump(exclude_none=True) for op in draft.operations],
+        )
+        for draft in reply.proposals
+    ]
+    session.add_all(proposals)
+    await session.flush()
+    return message, proposals
+
+
 async def take_turn(
     session: AsyncSession,
     client: OpenRouterClient,
@@ -294,27 +333,8 @@ async def take_turn(
         channel=channel,
         language=language or guess_language(text) or "",
     )
-    assistant_message = SessionMessage(
-        session_log_id=log.id,
-        role="assistant",
-        content=reply.reply or ("Here is a proposal." if reply.proposals else "…"),
-        channel=channel,
-        language=reply.language or "",
-    )
-    session.add_all([user_message, assistant_message])
-    await session.flush()
-
-    proposals = [
-        Proposal(
-            project_id=log.project_id,
-            session_log_id=log.id,
-            message_id=assistant_message.id,
-            summary=draft.summary,
-            operations=[op.model_dump(exclude_none=True) for op in draft.operations],
-        )
-        for draft in reply.proposals
-    ]
-    session.add_all(proposals)
+    session.add(user_message)
+    assistant_message, proposals = await add_reply(session, log, reply, channel=channel)
     if not log.title:
         log.title = text if len(text) <= TITLE_LENGTH else text[: TITLE_LENGTH - 1] + "…"
     if channel == "voice":

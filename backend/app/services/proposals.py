@@ -78,7 +78,9 @@ class _Applier:
                 await self._scene(op.scene_id)
                 await self._add_panel(op.scene_id, op)
             case UpdatePanel():
-                _set_fields(await self._panel(op.panel_id), op, ("description", "dialogue"))
+                _set_fields(
+                    await self._panel(op.panel_id), op, ("description", "dialogue", "dialogue_en")
+                )
             case UpsertCharacter():
                 bible = await self._bible()
                 bible.characters = _upsert_named(bible.characters, op.name, op.description)
@@ -110,6 +112,7 @@ class _Applier:
                 position=position,
                 description=data.description,
                 dialogue=data.dialogue,
+                dialogue_en=data.dialogue_en,
             )
         )
         await self.session.flush()
