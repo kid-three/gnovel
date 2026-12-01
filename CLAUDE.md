@@ -34,3 +34,7 @@ utility (cheap: transcript cleanup, image prompt writing).
 4. Deepgram voice in/out over WebSocket
 5. Storyboard studio with Flux Kontext, versioning, approval
 6. Cost dashboard, per-task cost summaries, artist export
+
+## Working notes
+Read docs/claude-context.md (decisions, deviations, gotchas) and status.md (current state,
+open questions for the author) before starting work.

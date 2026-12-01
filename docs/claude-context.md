@@ -1,0 +1,99 @@
+# Context for Claude (working notes)
+
+Read this at the start of a session, together with CLAUDE.md, README.md and status.md.
+It records decisions, deviations from CLAUDE.md, and gotchas that are not obvious from the code.
+Last updated: 2026-12-01, end of build step 6.
+
+## Where things stand
+
+- All six build steps are done. Branches are stacked and pushed to
+  git@github.com:kid-three/gnovel.git: step-1-skeleton → step-2-data-model → step-3-brainstorm →
+  step-4-voice (model-switcher was fast-forwarded into it) → step-5-storyboard → step-6-costs-export.
+  **master is still at step 1**; the author decides how to merge (status.md asks).
+- The author's working rules: new branch per build step; commit and push after every finished
+  chunk; keep changes small; tests for services and routes; LLM story changes are proposals.
+- The author is away and works asynchronously: leave open questions in status.md.
+
+## The author and the story
+
+- Talks to the app mostly in English, sometimes Spanish, often mixed.
+- The story is set in Mexico: character and place names are Spanish and are never translated;
+  character dialogue is Mexican Spanish; an English edition is planned (panel field `dialogue_en`).
+- Picked models (in .env): live_chat `anthropic/claude-sonnet-5.5`, deep_reasoning
+  `anthropic/claude-opus-5.5`, utility `anthropic/claude-haiku-5.5`. Alternatives per mode: a
+  DeepSeek model plus another vendor (Gemini 3.8 Flash / GPT-6.2 Sol / GLM-5.3 Flash). The author
+  rejected GPT-6.2 Astra as too expensive: don't suggest it again.
+
+## Running checks (important)
+
+- `backend/.venv` on the host is root-owned (created by Docker): `uv run` on the host fails.
+  Run Python tooling **inside the container**:
+  `docker compose exec -T backend sh -c "uv run --no-sync ruff check . && uv run --no-sync ruff format --check . && uv run --no-sync mypy app tests && uv run --no-sync pytest -q"`.
+  `uv add --no-sync <pkg>` and `uv lock` work on the host; then
+  `docker compose up -d --build backend worker`.
+- Only `backend/app`, `tests`, `migrations` and `alembic.ini` are mounted. pyproject changes need
+  a rebuild.
+- Frontend tooling runs on the host (`npm run lint/typecheck/test/build` in frontend/).
+- Regenerate API types without starting anything extra:
+  `docker compose exec -T backend uv run --no-sync python -c "import json; from app.main import app; print(json.dumps(app.openapi()))" > <scratch>/openapi.json`
+  then `npx openapi-typescript <scratch>/openapi.json --default-non-nullable false -o src/api/schema.ts && npx prettier --write src/api/schema.ts`.
+- New migrations apply to the live DB only when the backend restarts, or with
+  `docker compose exec -T backend uv run --no-sync alembic upgrade head`.
+- Tests run against the `gnovel_test` database. An autouse fixture deletes `OPENROUTER_*`,
+  `DEEPGRAM_*` and `FLUX_*` environment variables, so the container's real keys never reach a
+  test. (Before that, one test hit the real OpenRouter.)
+- Long heredocs in Bash can trip the "can't parse removal" safety check even with no `rm`:
+  write files with the Write tool instead.
+
+## Gotchas learned against the real services
+
+- **OpenRouter structured output:** Anthropic models refuse `oneOf` and also reject large or
+  even flat-but-wide JSON schemas ("compiled grammar is too large" / "Schema is too complex").
+  So `brainstorm.response_format()` is plain `{"type": "json_object"}`; the format lives in the
+  prompt (`REPLY_FORMAT`) and `parse_reply` validates every proposal with Pydantic, dropping bad
+  ones. Verified with all nine configured models. Don't reintroduce `json_schema` without
+  re-testing the Claude models.
+- Operations use `extra="ignore"`: models add stray keys (e.g. `op` inside nested panels).
+- OpenRouter sometimes returns 400 "Provider returned error" with no detail, transiently.
+  `_post` retries once (also 408/429/5xx). Errors include the provider's `metadata.raw` message.
+- **arq `--watch` does not re-import modules**: the worker kept running stale code. The worker
+  now runs under `watchfiles ... "arq app.jobs.worker.WorkerSettings" app`, which restarts the
+  process.
+- **Deepgram:** Nova-3 with `language=multi` accepts `keyterm` parameters (verified); the code
+  retries without keyterms on a 400 anyway. `aura-2-celeste-es` (Spanish) and
+  `aura-2-thalia-en` both work. Synthetic TTS audio fed back to STT transcribes imperfectly;
+  real voices should do better.
+- **Flux Kontext (BFL):** `POST {base}/flux-kontext-pro` with header `x-key`, then poll
+  `polling_url` until `status == "Ready"`, then download `result.sample` (a signed URL, no auth).
+  About 5 s per image, $0.04. Flux treats "no text" as a request for text: prompts describe signs
+  as blank instead, and `storyboard.clean_prompt` strips "no text/captions…" sentences.
+- The browser needs HTTPS for the mic. The suggested fix is `tailscale serve --bg 5173`
+  (https://kserv.taila7f642.ts.net). Vite `allowedHosts` already includes `.ts.net` and `kserv`.
+
+## Deviations from CLAUDE.md (and why)
+
+- Voice socket is `/ws/sessions/{session_id}/voice`, not `/ws/voice`: a socket belongs to a session.
+- TTS audio is fetched over REST (`POST /api/messages/{id}/speech`), not pushed over the socket:
+  the same endpoint serves the per-message Listen button.
+- Job progress is **polled**, not pushed over a WebSocket: image versions poll every 2 s while
+  queued or running; task sessions poll every 3 s while the last message is the user's request.
+  Fine for one user; revisit if needed.
+- Deep tasks (review, import, translate) are sessions with `channel` set to the task. The request
+  is the user message, the worker adds the assistant message and proposals. "Pending" means the
+  last message is the user's (no extra column).
+- Usage: `UsageRecord` gained `session_log_id` and `characters` (TTS). Deepgram and Flux costs are
+  computed from config prices (Flux uses BFL's reported `cost` in credits when present).
+
+## Data model additions since step 2
+
+- `model_choices` (mode → chosen model; stale choices fall back to the default).
+- `session_messages.language` (en/es/"") and `.channel` (text/voice).
+- `image_versions`: status, error, kind (new/edit/continue), instruction, source_version_id,
+  aspect_ratio, model, seed, cost_usd. Files live in `media_dir`
+  (`projects/{p}/panels/{panel}/v{n}-{id}.png`), served at `/media`.
+- `panels.dialogue_en`.
+
+## Ideas not done yet (also in status.md)
+
+Production build for Hetzner (Caddy + built PWA), media in backups, inline panel editing in the
+Outline, a lettering preview over approved images, pushing job progress over a WebSocket.
