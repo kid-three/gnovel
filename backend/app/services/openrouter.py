@@ -50,6 +50,7 @@ class OpenRouterClient:
         messages: list[ChatMessage],
         task: str,
         project_id: int | None = None,
+        session_log_id: int | None = None,
         response_format: dict[str, Any] | None = None,
     ) -> ChatResult:
         key = self._settings.openrouter_api_key
@@ -84,6 +85,7 @@ class OpenRouterClient:
             model=str(data.get("model") or model),
             task=task,
             project_id=project_id,
+            session_log_id=session_log_id,
             input_tokens=usage.get("prompt_tokens"),
             output_tokens=usage.get("completion_tokens"),
             cost_usd=Decimal(str(cost or 0)),

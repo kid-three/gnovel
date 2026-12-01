@@ -19,6 +19,11 @@ class SessionMessage(Base):
     )
     role: Mapped[str] = mapped_column(String(20))  # user | assistant
     content: Mapped[str] = mapped_column(Text)
+    # "en", "es" or "" (unknown). For voice: which voice reads the reply aloud.
+    language: Mapped[str] = mapped_column(String(5), default="", server_default="")
+    channel: Mapped[str] = mapped_column(
+        String(20), default="text", server_default="text"
+    )  # text | voice
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 

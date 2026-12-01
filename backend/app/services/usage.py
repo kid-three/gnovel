@@ -18,6 +18,8 @@ async def record_usage(
     output_tokens: int | None = None,
     audio_seconds: Decimal | None = None,
     images: int | None = None,
+    characters: int | None = None,
+    session_log_id: int | None = None,
 ) -> UsageRecord:
     """Add a UsageRecord to the session and flush it. The caller commits."""
     record = UsageRecord(
@@ -31,6 +33,8 @@ async def record_usage(
         output_tokens=output_tokens,
         audio_seconds=audio_seconds,
         images=images,
+        characters=characters,
+        session_log_id=session_log_id,
     )
     session.add(record)
     await session.flush()

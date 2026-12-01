@@ -45,12 +45,17 @@ class UsageRecord(Base):
     project_id: Mapped[int | None] = mapped_column(
         ForeignKey("projects.id", ondelete="SET NULL"), index=True
     )
+    session_log_id: Mapped[int | None] = mapped_column(
+        ForeignKey("session_logs.id", ondelete="SET NULL"), index=True
+    )
     service: Mapped[str] = mapped_column(String(50))  # deepgram | openrouter | flux
-    mode: Mapped[str | None] = mapped_column(String(50))  # live_chat | deep_reasoning | utility
+    # OpenRouter: live_chat | deep_reasoning | utility. Deepgram: stt | tts. Flux: image.
+    mode: Mapped[str | None] = mapped_column(String(50))
     model: Mapped[str | None] = mapped_column(String(200))
     task: Mapped[str | None] = mapped_column(String(100))
     input_tokens: Mapped[int | None] = mapped_column(Integer)
     output_tokens: Mapped[int | None] = mapped_column(Integer)
     audio_seconds: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))
+    characters: Mapped[int | None] = mapped_column(Integer)  # text-to-speech input
     images: Mapped[int | None] = mapped_column(Integer)
     cost_usd: Mapped[Decimal] = mapped_column(Numeric(12, 6))

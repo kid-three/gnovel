@@ -12,6 +12,7 @@ dependencies = [
     "alembic>=1.14",
     "python-multipart>=0.0.20",
     "httpx>=0.28",
+    "websockets>=14",
 ]
 
 [dependency-groups]
@@ -29,6 +30,9 @@ package = false
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
+filterwarnings = [
+    "ignore:Using `httpx` with `starlette.testclient` is deprecated",
+]
 
 [tool.ruff]
 line-length = 100

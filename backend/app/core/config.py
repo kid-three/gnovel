@@ -23,8 +23,18 @@ class Settings(BaseSettings):
     openrouter_api_key: SecretStr | None = None
     flux_api_key: SecretStr | None = None
 
+    deepgram_base_url: str = "https://api.deepgram.com/v1"
+    deepgram_ws_url: str = "wss://api.deepgram.com/v1"
     deepgram_stt_model: str = "nova-3"
-    deepgram_tts_model: str = "aura-2-thalia-en"
+    # "multi" lets the author switch between English and Spanish mid-sentence.
+    deepgram_stt_language: str = "multi"
+    # Send character and location names as keyterms so Spanish names are heard right.
+    deepgram_keyterms: bool = True
+    deepgram_tts_model: str = "aura-2-thalia-en"  # Voice for English replies.
+    deepgram_tts_model_es: str = "aura-2-celeste-es"  # Voice for Spanish replies.
+    # Prices for the UsageRecord (Deepgram does not report cost per call). Check your plan.
+    deepgram_stt_cost_per_minute: float = 0.0092
+    deepgram_tts_cost_per_1k_chars: float = 0.030
 
     flux_base_url: str = "https://api.bfl.ai/v1"
     flux_model: str = "flux-kontext-pro"

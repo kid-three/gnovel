@@ -125,6 +125,9 @@ class BrainstormReply(BaseModel):
     """What the model returns each turn."""
 
     reply: str
+    language: Literal["en", "es"] | None = Field(
+        default=None, description='Language of "reply": "en" or "es"'
+    )
     proposals: list[ProposalDraft] = []
 
 

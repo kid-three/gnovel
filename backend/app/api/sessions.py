@@ -1,7 +1,5 @@
 """Brainstorming sessions: chat with the live_chat model, which may propose story changes."""
 
-from datetime import UTC, datetime
-
 from fastapi import APIRouter, HTTPException, status
 from sqlalchemy import select
 
@@ -20,8 +18,6 @@ from app.services import brainstorm
 from app.services.openrouter import OpenRouterError, OpenRouterNotConfigured
 
 router = APIRouter(prefix="/api", tags=["sessions"])
-
-TITLE_LENGTH = 60
 
 
 @router.get("/projects/{project_id}/sessions", response_model=list[SessionSummary])
@@ -83,47 +79,10 @@ async def send_message(
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Message is empty")
 
     try:
-        reply, result = await brainstorm.run_turn(
-            session, openrouter, project_id=log.project_id, session_log_id=log.id, user_text=text
-        )
+        return await brainstorm.take_turn(session, openrouter, log, text)
     except OpenRouterNotConfigured as exc:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(exc)) from exc
     except OpenRouterError as exc:
         # A failed call may still have cost money; keep its UsageRecord if one was made.
         await session.commit()
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(exc)) from exc
-
-    user_message = SessionMessage(session_log_id=log.id, role="user", content=text)
-    assistant_message = SessionMessage(
-        session_log_id=log.id,
-        role="assistant",
-        content=reply.reply or ("Here is a proposal." if reply.proposals else "…"),
-    )
-    session.add_all([user_message, assistant_message])
-    await session.flush()
-
-    proposals = [
-        Proposal(
-            project_id=log.project_id,
-            session_log_id=log.id,
-            message_id=assistant_message.id,
-            summary=draft.summary,
-            operations=[op.model_dump(exclude_none=True) for op in draft.operations],
-        )
-        for draft in reply.proposals
-    ]
-    session.add_all(proposals)
-    if not log.title:
-        log.title = text if len(text) <= TITLE_LENGTH else text[: TITLE_LENGTH - 1] + "…"
-    log.updated_at = datetime.now(UTC)
-    await session.commit()
-    for obj in (user_message, assistant_message, *proposals):
-        await session.refresh(obj)
-
-    return TurnResult(
-        user_message=MessageRead.model_validate(user_message),
-        assistant_message=MessageRead.model_validate(assistant_message),
-        proposals=[ProposalRead.model_validate(p) for p in proposals],
-        model=result.model,
-        cost_usd=result.usage.cost_usd,
-    )

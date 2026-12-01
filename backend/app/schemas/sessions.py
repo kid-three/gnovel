@@ -28,6 +28,8 @@ class MessageRead(BaseModel):
     id: int
     role: Literal["user", "assistant"]
     content: str
+    language: str  # "en", "es" or ""
+    channel: Literal["text", "voice"]
     created_at: datetime
 
 

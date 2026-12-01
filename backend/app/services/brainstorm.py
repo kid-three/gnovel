@@ -3,7 +3,8 @@
 import json
 import logging
 import re
-from typing import Any
+from datetime import UTC, datetime
+from typing import Any, Literal
 
 from pydantic import ValidationError
 from sqlalchemy import select
@@ -16,10 +17,12 @@ from app.models import (
     Project,
     Proposal,
     Scene,
+    SessionLog,
     SessionMessage,
     StoryBible,
 )
-from app.schemas.proposals import BrainstormReply, ProposalDraft
+from app.schemas.proposals import BrainstormReply, ProposalDraft, ProposalRead
+from app.schemas.sessions import MessageRead, TurnResult
 from app.services.openrouter import ChatMessage, ChatResult, OpenRouterClient
 
 logger = logging.getLogger(__name__)
@@ -32,6 +35,14 @@ You are a story collaborator helping an author brainstorm and structure a graphi
 Talk with the author like a sharp, encouraging editor: ask questions, offer options, \
 point out gaps. Keep replies short enough to read on a phone.
 
+Languages: the author talks in English most of the time and sometimes in Spanish, \
+often mixing both. Reply in the language of the author's latest message (if mixed, \
+the one they used most) and set "language" to "en" or "es". The story is set in \
+Mexico: names of characters and places are Spanish and are never translated or \
+anglicised. Characters' dialogue in panels is written in natural Mexican Spanish \
+unless the author asks otherwise. Write titles, summaries and panel descriptions \
+(art direction) in the language the author uses for them, English by default.
+
 When the author asks for, or agrees to, a concrete change to the story, put it in \
 "proposals". The author accepts or rejects each proposal; nothing changes until they \
 accept, so never say a change has been made. Group operations that belong together \
@@ -40,7 +51,8 @@ pending or were rejected unless asked. Refer to existing items by the ids in the
 outline below. Only propose what the author wants; most turns need no proposal.
 
 Answer with a single JSON object and nothing else:
-{"reply": "<what you say to the author>", "proposals": [{"summary": "...", "operations": [...]}]}
+{"reply": "<what you say to the author>", "language": "en", \
+"proposals": [{"summary": "...", "operations": [...]}]}
 
 Operation types ("op" field):
 - update_project: title?, logline?
@@ -186,7 +198,19 @@ def parse_reply(content: str) -> BrainstormReply:
         except ValidationError as exc:
             logger.warning("Dropped an invalid proposal: %s", exc.errors(include_input=False))
     reply = data.get("reply")
-    return BrainstormReply(reply=reply if isinstance(reply, str) else "", proposals=proposals)
+    language = data.get("language")
+    return BrainstormReply(
+        reply=reply if isinstance(reply, str) else "",
+        language=language if language in ("en", "es") else None,
+        proposals=proposals,
+    )
+
+
+SPOKEN_NOTE = (
+    "\n\n[The author said this aloud; it was transcribed automatically, so names may be "
+    "misheard: match them to the story bible. Your reply will be read aloud: keep it to a "
+    "few short sentences, no lists or markdown.]"
+)
 
 
 async def run_turn(
@@ -196,14 +220,115 @@ async def run_turn(
     project_id: int,
     session_log_id: int,
     user_text: str,
+    channel: str = "text",
 ) -> tuple[BrainstormReply, ChatResult]:
-    messages = await build_messages(session, project_id, session_log_id, user_text)
+    prompt_text = user_text + SPOKEN_NOTE if channel == "voice" else user_text
+    messages = await build_messages(session, project_id, session_log_id, prompt_text)
     result = await client.chat(
         session,
         mode="live_chat",
         messages=messages,
-        task="brainstorm",
+        task="voice_brainstorm" if channel == "voice" else "brainstorm",
         project_id=project_id,
+        session_log_id=session_log_id,
         response_format=response_format(),
     )
-    return parse_reply(result.content), result
+    reply = parse_reply(result.content)
+    if reply.language is None:
+        reply.language = guess_language(reply.reply)
+    return reply, result
+
+
+_SPANISH = (
+    "que el la los las de del y es por para con una un no se lo su pero como más muy "
+    "está estoy tiene hay sí también porque cuando donde qué cómo"
+)
+_ENGLISH = (
+    "the and is are you to of that it in for with this was but not have what how "
+    "when where do does can could would should"
+)
+_SPANISH_WORDS = frozenset(_SPANISH.split())
+_ENGLISH_WORDS = frozenset(_ENGLISH.split())
+
+
+def guess_language(text: str) -> Literal["en", "es"] | None:
+    """Rough guess between English and Spanish from common words and Spanish marks."""
+    words = re.findall(r"[\wáéíóúñü]+", text.lower())
+    spanish = sum(w in _SPANISH_WORDS for w in words) + 2 * sum(c in "ñ¿¡" for c in text)
+    english = sum(w in _ENGLISH_WORDS for w in words)
+    if spanish == english:
+        return None
+    return "es" if spanish > english else "en"
+
+
+TITLE_LENGTH = 60
+
+
+async def take_turn(
+    session: AsyncSession,
+    client: OpenRouterClient,
+    log: SessionLog,
+    text: str,
+    *,
+    channel: str = "text",
+    language: str = "",
+) -> TurnResult:
+    """Run one turn and save it: both messages, any proposals, the session title.
+
+    Raises OpenRouterError (nothing saved but the UsageRecord the caller may commit).
+    `language` is what the author spoke, when known (voice).
+    """
+    reply, result = await run_turn(
+        session,
+        client,
+        project_id=log.project_id,
+        session_log_id=log.id,
+        user_text=text,
+        channel=channel,
+    )
+
+    user_message = SessionMessage(
+        session_log_id=log.id,
+        role="user",
+        content=text,
+        channel=channel,
+        language=language or guess_language(text) or "",
+    )
+    assistant_message = SessionMessage(
+        session_log_id=log.id,
+        role="assistant",
+        content=reply.reply or ("Here is a proposal." if reply.proposals else "…"),
+        channel=channel,
+        language=reply.language or "",
+    )
+    session.add_all([user_message, assistant_message])
+    await session.flush()
+
+    proposals = [
+        Proposal(
+            project_id=log.project_id,
+            session_log_id=log.id,
+            message_id=assistant_message.id,
+            summary=draft.summary,
+            operations=[op.model_dump(exclude_none=True) for op in draft.operations],
+        )
+        for draft in reply.proposals
+    ]
+    session.add_all(proposals)
+    if not log.title:
+        log.title = text if len(text) <= TITLE_LENGTH else text[: TITLE_LENGTH - 1] + "…"
+    if channel == "voice":
+        log.channel = "voice"
+        log.transcript = f"{log.transcript}\n{text}".strip()
+    log.updated_at = datetime.now(UTC)
+    await session.commit()
+    for obj in (user_message, assistant_message, *proposals):
+        await session.refresh(obj)
+
+    return TurnResult(
+        user_message=MessageRead.model_validate(user_message),
+        assistant_message=MessageRead.model_validate(assistant_message),
+        proposals=[ProposalRead.model_validate(p) for p in proposals],
+        model=result.model,
+        cost_usd=result.usage.cost_usd,
+    )

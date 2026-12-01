@@ -1,0 +1,213 @@
+"""Voice: talk to the brainstorm over a WebSocket, and hear replies read aloud.
+
+WebSocket /ws/sessions/{session_id}/voice, one utterance at a time:
+
+  client → {"type": "start", "hands_free": bool}     open a Deepgram stream
+  client → binary frames                              16 kHz mono 16-bit PCM
+  client → {"type": "stop"}                           done talking (push-to-talk)
+  server → {"type": "listening"}                      Deepgram is ready for audio
+  server → {"type": "transcript", "text", "final"}    live words while talking
+  server → {"type": "processing", "text"}             utterance closed; stop sending audio
+  server → {"type": "turn", "turn": TurnResult}       the reply and any proposals
+  server → {"type": "empty"}                          nothing was heard
+  server → {"type": "error", "message"}               the socket stays open
+
+In hands-free mode Deepgram's UtteranceEnd (1.5 s of silence) also closes the utterance.
+The client fetches reply audio from POST /api/messages/{id}/speech.
+"""
+
+import asyncio
+import contextlib
+import json
+import logging
+from typing import Annotated, Any
+
+from fastapi import APIRouter, Depends, HTTPException, Response, WebSocket, status
+from fastapi.websockets import WebSocketDisconnect
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.deps import OpenRouterDep, SessionDep, get_or_404
+from app.models import SessionLog, SessionMessage, StoryBible
+from app.services import brainstorm
+from app.services.deepgram import (
+    DeepgramClient,
+    DeepgramError,
+    DeepgramNotConfigured,
+    LiveConnection,
+    Transcript,
+    TranscriptBuilder,
+    get_deepgram,
+    parse_message,
+)
+from app.services.openrouter import OpenRouterError
+
+logger = logging.getLogger(__name__)
+
+router = APIRouter(tags=["voice"])
+
+DeepgramDep = Annotated[DeepgramClient, Depends(get_deepgram)]
+
+FLUSH_TIMEOUT_SECONDS = 10  # Wait this long for Deepgram's last words after CloseStream.
+
+
+async def story_keyterms(session: AsyncSession, project_id: int) -> list[str]:
+    """Character and location names, so Spanish names are transcribed correctly."""
+    bible = await session.scalar(select(StoryBible).where(StoryBible.project_id == project_id))
+    if bible is None:
+        return []
+    names = [str(item.get("name", "")).strip() for item in bible.characters + bible.locations]
+    return list(dict.fromkeys(name for name in names if name))
+
+
+async def _relay_utterance(
+    websocket: WebSocket, dg: LiveConnection, *, hands_free: bool
+) -> Transcript:
+    """Pass audio to Deepgram and live transcripts back, until stop or UtteranceEnd."""
+    builder = TranscriptBuilder()
+    utterance_over = asyncio.Event()
+
+    async def read_deepgram() -> None:
+        async for raw in dg:
+            message = parse_message(raw)
+            kind = builder.add(message)
+            if kind == "results":
+                await websocket.send_json(
+                    {
+                        "type": "transcript",
+                        "text": builder.live_text,
+                        "final": bool(message.get("is_final")),
+                    }
+                )
+            elif kind == "utterance_end" and hands_free and builder.text:
+                utterance_over.set()
+
+    async def pump_client() -> None:
+        while True:
+            message = await websocket.receive()
+            if message["type"] == "websocket.disconnect":
+                raise WebSocketDisconnect(message.get("code", 1000))
+            if message.get("bytes"):
+                await dg.send(message["bytes"])
+            elif message.get("text") and parse_message(message["text"]).get("type") == "stop":
+                return
+
+    reader = asyncio.create_task(read_deepgram())
+    pump = asyncio.create_task(pump_client())
+    over = asyncio.create_task(utterance_over.wait())
+    try:
+        done, _ = await asyncio.wait({reader, pump, over}, return_when=asyncio.FIRST_COMPLETED)
+        if pump in done:
+            pump.result()  # Re-raise a disconnect.
+        if reader in done:
+            reader.result()  # Deepgram closed early: re-raise its error, if any.
+    finally:
+        pump.cancel()
+        over.cancel()
+
+    await websocket.send_json({"type": "processing", "text": builder.text})
+    if not reader.done():
+        with contextlib.suppress(Exception):
+            await dg.send(json.dumps({"type": "CloseStream"}))
+        try:
+            await asyncio.wait_for(reader, FLUSH_TIMEOUT_SECONDS)
+        except TimeoutError:
+            logger.warning("Deepgram did not close after CloseStream")
+        except Exception:  # The words so far are still worth using.
+            logger.exception("Deepgram stream failed while flushing")
+    return builder.result()
+
+
+@router.websocket("/ws/sessions/{session_id}/voice")
+async def voice_session(
+    websocket: WebSocket,
+    session_id: int,
+    session: SessionDep,
+    openrouter: OpenRouterDep,
+    deepgram: DeepgramDep,
+) -> None:
+    await websocket.accept()
+    log = await session.get(SessionLog, session_id)
+    if log is None:
+        await websocket.send_json({"type": "error", "message": f"Session {session_id} not found"})
+        await websocket.close(code=4404)
+        return
+
+    async def error(message: str) -> None:
+        await websocket.send_json({"type": "error", "message": message})
+
+    try:
+        while True:
+            message = await websocket.receive()
+            if message["type"] == "websocket.disconnect":
+                return
+            command: dict[str, Any] = parse_message(message.get("text") or "")
+            if command.get("type") != "start":
+                continue  # Late audio from the last utterance, or an unknown command.
+
+            keyterms = await story_keyterms(session, log.project_id)
+            try:
+                async with deepgram.live(
+                    keyterms=keyterms, hands_free=bool(command.get("hands_free"))
+                ) as dg:
+                    await websocket.send_json({"type": "listening"})
+                    transcript = await _relay_utterance(
+                        websocket, dg, hands_free=bool(command.get("hands_free"))
+                    )
+            except DeepgramError as exc:
+                await error(str(exc))
+                continue
+
+            if transcript.audio_seconds:
+                await deepgram.record_listen(
+                    session, transcript, project_id=log.project_id, session_log_id=log.id
+                )
+                await session.commit()
+            if not transcript.text:
+                await websocket.send_json({"type": "empty"})
+                continue
+
+            try:
+                turn = await brainstorm.take_turn(
+                    session,
+                    openrouter,
+                    log,
+                    transcript.text,
+                    channel="voice",
+                    language=transcript.language,
+                )
+            except OpenRouterError as exc:
+                await session.commit()  # Keep the UsageRecord of a failed call.
+                await error(str(exc))
+                continue
+            await websocket.send_json({"type": "turn", "turn": turn.model_dump(mode="json")})
+    except WebSocketDisconnect:
+        return
+
+
+@router.post(
+    "/api/messages/{message_id}/speech",
+    response_class=Response,
+    responses={200: {"content": {"audio/mpeg": {}}}},
+)
+async def speak_message(message_id: int, session: SessionDep, deepgram: DeepgramDep) -> Response:
+    """Read a message aloud (MP3), with the voice for its language."""
+    message = await get_or_404(session, SessionMessage, message_id)
+    log = await session.get(SessionLog, message.session_log_id)
+    assert log is not None
+    language = message.language or brainstorm.guess_language(message.content) or "en"
+    try:
+        audio = await deepgram.speak(
+            session,
+            message.content,
+            language=language,
+            project_id=log.project_id,
+            session_log_id=log.id,
+        )
+    except DeepgramNotConfigured as exc:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(exc)) from exc
+    except DeepgramError as exc:
+        await session.commit()
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(exc)) from exc
+    await session.commit()
+    return Response(content=audio, media_type="audio/mpeg")
