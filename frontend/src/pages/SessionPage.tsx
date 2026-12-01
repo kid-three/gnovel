@@ -11,6 +11,7 @@ import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { api, unwrap, type TurnResult } from '../api/client';
 import { ProposalCard } from '../components/ProposalCard';
+import { formatCost } from '../toast';
 import { VoicePanel } from '../components/VoicePanel';
 import { lastProjectId, rememberProject } from '../lastProject';
 import { outlineNames } from '../proposals';
@@ -20,11 +21,6 @@ import { useVoice } from '../voice/useVoice';
 export function SessionRedirect() {
   const id = lastProjectId();
   return <Navigate to={id ? `/projects/${id}/session` : '/'} replace />;
-}
-
-function formatCost(usd: string | number) {
-  const value = Number(usd);
-  return value < 0.01 ? `$${value.toFixed(4)}` : `$${value.toFixed(2)}`;
 }
 
 export function SessionPage() {

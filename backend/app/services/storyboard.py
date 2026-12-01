@@ -45,6 +45,19 @@ CONTINUE_PREFIX = (
 )
 
 
+_NEGATIVE_TEXT = re.compile(
+    r"[^.!?]*\bno\s+(?:readable\s+)?(?:text|words|lettering|letters|speech\s+bubbles?|"
+    r"captions?|logos?|watermarks?|signatures?)\b[^.!?]*[.!?]?",
+    re.IGNORECASE,
+)
+
+
+def clean_prompt(prompt: str) -> str:
+    """Drop "no text"-style sentences: Flux reads them as a request for text."""
+    cleaned = _NEGATIVE_TEXT.sub("", prompt)
+    return re.sub(r"\s{2,}", " ", cleaned).strip().strip('"')
+
+
 class StoryboardError(Exception):
     pass
 
@@ -114,7 +127,7 @@ async def write_image_prompt(
         task="image_prompt",
         project_id=ctx.project.id,
     )
-    return result.content.strip().strip('"')
+    return clean_prompt(result.content)
 
 
 async def write_edit_prompt(

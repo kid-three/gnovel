@@ -6,6 +6,7 @@ import { ModelsPage } from './pages/ModelsPage';
 import { Placeholder } from './pages/Placeholder';
 import { ProjectsPage } from './pages/ProjectsPage';
 import { SessionPage, SessionRedirect } from './pages/SessionPage';
+import { StudioPage, StudioRedirect } from './pages/StudioPage';
 
 const views = [
   {
@@ -40,9 +41,11 @@ export default function App() {
   // Project pages live under /projects/:id but belong to the Outline and Session tabs.
   const projectTab = /^\/projects\/\d+\/session/.test(pathname)
     ? '/session'
-    : pathname.startsWith('/projects/')
-      ? '/outline'
-      : null;
+    : /^\/projects\/\d+\/studio/.test(pathname)
+      ? '/studio'
+      : pathname.startsWith('/projects/')
+        ? '/outline'
+        : null;
 
   return (
     <div className="flex min-h-dvh flex-col">
@@ -63,9 +66,11 @@ export default function App() {
           <Route path="/projects/:projectId" element={<OutlinePage />} />
           <Route path="/session" element={<SessionRedirect />} />
           <Route path="/projects/:projectId/session" element={<SessionPage />} />
+          <Route path="/studio" element={<StudioRedirect />} />
+          <Route path="/projects/:projectId/studio" element={<StudioPage />} />
           <Route path="/models" element={<ModelsPage />} />
           {views
-            .filter((view) => !['/', '/outline', '/session'].includes(view.path))
+            .filter((view) => !['/', '/outline', '/session', '/studio'].includes(view.path))
             .map((view) => (
               <Route
                 key={view.path}

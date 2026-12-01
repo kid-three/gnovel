@@ -378,6 +378,112 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/panels/{panel_id}/images': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List Images */
+    get: operations['list_images_api_panels__panel_id__images_get'];
+    put?: never;
+    /** Generate Image */
+    post: operations['generate_image_api_panels__panel_id__images_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/projects/{project_id}/approved-images': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Approved Images */
+    get: operations['approved_images_api_projects__project_id__approved_images_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/panels/{panel_id}/image-prompt': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Draft Prompt
+     * @description Let the utility model write a prompt the author can edit before generating.
+     */
+    post: operations['draft_prompt_api_panels__panel_id__image_prompt_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/images/{version_id}/edits': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Edit Image */
+    post: operations['edit_image_api_images__version_id__edits_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/images/{version_id}/approve': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Approve Image */
+    post: operations['approve_image_api_images__version_id__approve_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/images/{version_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /** Delete Image */
+    delete: operations['delete_image_api_images__version_id__delete'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -453,6 +559,21 @@ export interface components {
       op: 'add_world_rule';
       /** Rule */
       rule: string;
+    };
+    /** ApproveResult */
+    ApproveResult: {
+      version: components['schemas']['ImageVersionRead'];
+      /** Panel Cost Usd */
+      panel_cost_usd: string;
+    };
+    /** ApprovedImage */
+    ApprovedImage: {
+      /** Panel Id */
+      panel_id: number;
+      /** Version Id */
+      version_id: number;
+      /** Image Url */
+      image_url: string;
     };
     /** Body_upload_context_api_projects__project_id__context_post */
     Body_upload_context_api_projects__project_id__context_post: {
@@ -552,6 +673,31 @@ export interface components {
        */
       created_at: string;
     };
+    /** EditImage */
+    EditImage: {
+      /** Instruction */
+      instruction: string;
+    };
+    /** GenerateImage */
+    GenerateImage: {
+      /**
+       * Prompt
+       * @default
+       */
+      prompt?: string;
+      /**
+       * Aspect Ratio
+       * @default 4:3
+       * @enum {string}
+       */
+      aspect_ratio?: '1:1' | '4:3' | '3:4' | '16:9' | '9:16' | '3:2' | '2:3' | '21:9' | '9:21';
+      /**
+       * Reference
+       * @default none
+       * @enum {string}
+       */
+      reference?: 'none' | 'previous_panel';
+    };
     /** HTTPValidationError */
     HTTPValidationError: {
       /** Detail */
@@ -564,6 +710,55 @@ export interface components {
        * @constant
        */
       status: 'ok';
+    };
+    /** ImagePrompt */
+    ImagePrompt: {
+      /** Prompt */
+      prompt: string;
+    };
+    /** ImageVersionRead */
+    ImageVersionRead: {
+      /** Id */
+      id: number;
+      /** Panel Id */
+      panel_id: number;
+      /** Version */
+      version: number;
+      /**
+       * Status
+       * @enum {string}
+       */
+      status: 'queued' | 'running' | 'ready' | 'failed';
+      /** Error */
+      error: string;
+      /**
+       * Kind
+       * @enum {string}
+       */
+      kind: 'new' | 'edit' | 'continue';
+      /** Prompt */
+      prompt: string;
+      /** Instruction */
+      instruction: string;
+      /** Source Version Id */
+      source_version_id: number | null;
+      /** Aspect Ratio */
+      aspect_ratio: string;
+      /** Model */
+      model: string;
+      /** Seed */
+      seed: number | null;
+      /** Cost Usd */
+      cost_usd: string;
+      /** Is Approved */
+      is_approved: boolean;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Image Url */
+      readonly image_url: string | null;
     };
     /** Location */
     Location: {
@@ -2050,6 +2245,229 @@ export interface operations {
         content: {
           'audio/mpeg': unknown;
         };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  list_images_api_panels__panel_id__images_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        panel_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ImageVersionRead'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  generate_image_api_panels__panel_id__images_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        panel_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['GenerateImage'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ImageVersionRead'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  approved_images_api_projects__project_id__approved_images_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApprovedImage'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  draft_prompt_api_panels__panel_id__image_prompt_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        panel_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ImagePrompt'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  edit_image_api_images__version_id__edits_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        version_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['EditImage'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ImageVersionRead'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  approve_image_api_images__version_id__approve_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        version_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApproveResult'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  delete_image_api_images__version_id__delete: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        version_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
       /** @description Validation Error */
       422: {

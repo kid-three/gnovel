@@ -135,6 +135,12 @@ async def render(
         )
 
 
+def test_clean_prompt_drops_negative_text_sentences() -> None:
+    prompt = "A woman runs through a market. Tense mood. No text, no speech bubbles, no captions."
+    assert storyboard.clean_prompt(prompt) == "A woman runs through a market. Tense mood."
+    assert storyboard.clean_prompt('"Signs are blank."') == "Signs are blank."
+
+
 def test_describe_panel_includes_only_mentioned_bible_entries() -> None:
     from app.models import Chapter, Panel, Project, Scene, StoryBible
 
