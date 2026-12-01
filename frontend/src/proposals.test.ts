@@ -23,7 +23,9 @@ const outline = {
           position: 0,
           title: 'The Pier',
           summary: '',
-          panels: [{ id: 30, scene_id: 20, position: 0, description: '', dialogue: '' }],
+          panels: [
+            { id: 30, scene_id: 20, position: 0, description: '', dialogue: '', dialogue_en: '' },
+          ],
         },
       ],
     },

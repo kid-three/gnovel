@@ -1,5 +1,6 @@
 """Context upload: background notes and drafts the AI can read later."""
 
+import asyncio
 from pathlib import PurePath
 
 from fastapi import APIRouter, HTTPException, UploadFile, status
@@ -8,11 +9,12 @@ from sqlalchemy import select
 from app.api.deps import SessionDep, get_or_404
 from app.models import ContextDocument, Project
 from app.schemas.context import ContextDocumentRead, ContextDocumentSummary
+from app.services.documents import CONTENT_TYPES, UnreadableDocument, extract_text
 
 router = APIRouter(prefix="/api", tags=["context"])
 
-MAX_CONTEXT_BYTES = 1_000_000
-ALLOWED_EXTENSIONS = {".txt": "text/plain", ".md": "text/markdown"}
+MAX_CONTEXT_BYTES = 10_000_000
+ALLOWED_EXTENSIONS = CONTENT_TYPES
 
 
 @router.get("/projects/{project_id}/context", response_model=list[ContextDocumentSummary])
@@ -49,11 +51,9 @@ async def upload_context(project_id: int, file: UploadFile, session: SessionDep)
             f"File is larger than {MAX_CONTEXT_BYTES // 1_000_000} MB",
         )
     try:
-        text = raw.decode("utf-8")
-    except UnicodeDecodeError as exc:
-        raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_CONTENT, "File must be UTF-8 text"
-        ) from exc
+        text = await asyncio.to_thread(extract_text, raw, extension)
+    except UnreadableDocument as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
 
     document = ContextDocument(
         project_id=project_id,

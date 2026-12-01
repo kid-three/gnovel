@@ -7,6 +7,7 @@ import { Placeholder } from './pages/Placeholder';
 import { ProjectsPage } from './pages/ProjectsPage';
 import { SessionPage, SessionRedirect } from './pages/SessionPage';
 import { StudioPage, StudioRedirect } from './pages/StudioPage';
+import { UsagePage } from './pages/UsagePage';
 
 const views = [
   {
@@ -69,8 +70,11 @@ export default function App() {
           <Route path="/studio" element={<StudioRedirect />} />
           <Route path="/projects/:projectId/studio" element={<StudioPage />} />
           <Route path="/models" element={<ModelsPage />} />
+          <Route path="/usage" element={<UsagePage />} />
           {views
-            .filter((view) => !['/', '/outline', '/session', '/studio'].includes(view.path))
+            .filter(
+              (view) => !['/', '/outline', '/session', '/studio', '/usage'].includes(view.path),
+            )
             .map((view) => (
               <Route
                 key={view.path}

@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, type ChangeEvent } from 'react';
+import { useNavigate } from 'react-router-dom';
 
 import { api, unwrap } from '../api/client';
 
@@ -46,6 +47,18 @@ export function ContextSection({ projectId }: { projectId: number }) {
     onSuccess: refresh,
   });
 
+  const navigate = useNavigate();
+  const importWriting = useMutation({
+    mutationFn: async (documentIds: number[] | null) =>
+      unwrap(
+        await api.POST('/api/projects/{project_id}/import', {
+          params,
+          body: { document_ids: documentIds },
+        }),
+      ),
+    onSuccess: (log) => navigate(`/projects/${projectId}/session?s=${log.id}`),
+  });
+
   async function onFiles(event: ChangeEvent<HTMLInputElement>) {
     const files = Array.from(event.target.files ?? []);
     for (const file of files) await upload.mutateAsync(file).catch(() => undefined);
@@ -67,7 +80,7 @@ export function ContextSection({ projectId }: { projectId: number }) {
         <input
           ref={inputRef}
           type="file"
-          accept=".txt,.md,text/plain,text/markdown"
+          accept=".txt,.md,.docx,.pdf,text/plain,text/markdown,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
           multiple
           hidden
           aria-label="Upload context files"
@@ -75,8 +88,23 @@ export function ContextSection({ projectId }: { projectId: number }) {
         />
       </div>
       <p className="text-sm text-zinc-400">
-        Notes, drafts and research the AI can read. Plain text or Markdown, up to 1 MB each.
+        Notes, drafts and research the AI can read: text, Markdown, Word (.docx) or PDF, up to 10 MB
+        each. Import turns your existing writing into characters, places, chapters, scenes and
+        panels, as proposals you accept or reject.
       </p>
+      {documents.data && documents.data.length > 0 && (
+        <button
+          type="button"
+          onClick={() => importWriting.mutate(null)}
+          disabled={importWriting.isPending}
+          className="rounded-lg bg-amber-500 px-3 py-1.5 text-sm font-medium text-zinc-900 disabled:opacity-40"
+        >
+          Import all into the story
+        </button>
+      )}
+      {importWriting.isError && (
+        <p className="text-sm text-red-400">{importWriting.error.message}</p>
+      )}
       {upload.isError && <p className="text-sm text-red-400">{upload.error.message}</p>}
 
       <ul className="divide-y divide-zinc-800 rounded-xl border border-zinc-800">
@@ -88,6 +116,15 @@ export function ContextSection({ projectId }: { projectId: number }) {
             <span className="min-w-0 truncate text-sm">{doc.filename}</span>
             <span className="flex shrink-0 items-center gap-3 text-xs text-zinc-500">
               {formatSize(doc.size_bytes)}
+              <button
+                type="button"
+                onClick={() => importWriting.mutate([doc.id])}
+                disabled={importWriting.isPending}
+                className="text-zinc-400 hover:text-amber-400"
+                aria-label={`Import ${doc.filename}`}
+              >
+                Import
+              </button>
               <button
                 type="button"
                 onClick={() => remove.mutate(doc.id)}

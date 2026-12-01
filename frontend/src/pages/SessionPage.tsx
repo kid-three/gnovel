@@ -11,11 +11,24 @@ import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { api, unwrap, type TurnResult } from '../api/client';
 import { ProposalCard } from '../components/ProposalCard';
-import { formatCost } from '../toast';
+import { Toast } from '../components/Toast';
+import { formatCost, useToast } from '../toast';
 import { VoicePanel } from '../components/VoicePanel';
 import { lastProjectId, rememberProject } from '../lastProject';
 import { outlineNames } from '../proposals';
 import { useVoice } from '../voice/useVoice';
+
+const TASK_LABELS: Record<string, string> = {
+  review: 'Chapter review',
+  import: 'Import',
+  translate: 'Translation',
+};
+
+/** A deep task session whose result has not arrived yet (its last message is the request). */
+function isTaskPending(detail: { channel: string; messages: { role: string }[] } | undefined) {
+  if (!detail || !(detail.channel in TASK_LABELS)) return false;
+  return detail.messages.at(-1)?.role === 'user';
+}
 
 /** /session: open the last project's session page, or go pick a project. */
 export function SessionRedirect() {
@@ -57,7 +70,33 @@ export function SessionPage() {
         }),
       ),
     enabled: sessionId !== undefined,
+    // Deep tasks (review, import, translate) answer from the worker: poll until they do.
+    refetchInterval: (query) => (isTaskPending(query.state.data) ? 3000 : false),
   });
+  const cost = useQuery({
+    queryKey: ['session-cost', sessionId],
+    queryFn: async () =>
+      unwrap(
+        await api.GET('/api/sessions/{session_id}/cost', {
+          params: { path: { session_id: sessionId! } },
+        }),
+      ),
+    enabled: sessionId !== undefined,
+  });
+  const toast = useToast(6000);
+  const taskPending = isTaskPending(detail.data);
+  const wasPending = useRef(false);
+  useEffect(() => {
+    if (wasPending.current && !taskPending && detail.data) {
+      void cost.refetch().then((result) => {
+        const label = TASK_LABELS[detail.data.channel] ?? 'Task';
+        if (result.data) toast.show(`${label} finished · cost ${formatCost(result.data.cost_usd)}`);
+      });
+      queryClient.invalidateQueries({ queryKey: ['outline', projectId] });
+    }
+    wasPending.current = taskPending;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [taskPending]);
 
   useEffect(() => {
     if (outline.isSuccess) rememberProject(projectId);
@@ -89,6 +128,7 @@ export function SessionPage() {
       setDraft('');
       setLastTurn(turn);
       queryClient.invalidateQueries({ queryKey: ['session', id] });
+      queryClient.invalidateQueries({ queryKey: ['session-cost', id] });
       queryClient.invalidateQueries({ queryKey: ['sessions', projectId] });
     },
   });
@@ -104,6 +144,7 @@ export function SessionPage() {
     onTurn: (turn) => {
       setLastTurn(turn);
       queryClient.invalidateQueries({ queryKey: ['session'] });
+      queryClient.invalidateQueries({ queryKey: ['session-cost'] });
       queryClient.invalidateQueries({ queryKey: ['sessions', projectId] });
     },
   });
@@ -188,6 +229,7 @@ export function SessionPage() {
             {sessions.data?.length === 0 && <option value="">No sessions yet</option>}
             {sessions.data?.map((s) => (
               <option key={s.id} value={s.id}>
+                {s.channel === 'voice' ? '🎙 ' : ''}
                 {s.title || 'Untitled session'}
               </option>
             ))}
@@ -257,6 +299,12 @@ export function SessionPage() {
             ))}
           </li>
         ))}
+        {taskPending && (
+          <li className="text-sm text-zinc-400">
+            Working on it… The deep reasoning model can take a few minutes. You can leave this page;
+            the result will be here.
+          </li>
+        )}
         {send.isPending && (
           <>
             <li className="flex justify-end">
@@ -269,6 +317,11 @@ export function SessionPage() {
         )}
       </ol>
 
+      {cost.data && Number(cost.data.cost_usd) > 0 && (
+        <p className="text-right text-xs text-zinc-500">
+          Session cost {formatCost(cost.data.cost_usd)} · {cost.data.calls} calls
+        </p>
+      )}
       {lastTurn && !send.isPending && (
         <p className="text-right text-xs text-zinc-500">
           Last reply {formatCost(lastTurn.cost_usd)} · {lastTurn.model}
@@ -305,6 +358,7 @@ export function SessionPage() {
           </button>
         </form>
       )}
+      <Toast message={toast.message} />
     </div>
   );
 }

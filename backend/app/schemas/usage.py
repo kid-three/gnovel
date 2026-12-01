@@ -17,6 +17,7 @@ class DayCost(BaseModel):
 
 class SessionCost(BaseModel):
     session_id: int
+    project_id: int
     title: str
     channel: str
     cost_usd: Decimal

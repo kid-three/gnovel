@@ -66,7 +66,14 @@ async def usage_summary(
     ]
     session_rows = await session.execute(
         _filtered(
-            select(SessionLog.id, SessionLog.title, SessionLog.channel, TOTAL, func.count())
+            select(
+                SessionLog.id,
+                SessionLog.project_id,
+                SessionLog.title,
+                SessionLog.channel,
+                TOTAL,
+                func.count(),
+            )
             .join(SessionLog, SessionLog.id == UsageRecord.session_log_id)
             .group_by(SessionLog.id)
             .order_by(TOTAL.desc())
@@ -93,12 +100,13 @@ async def usage_summary(
         top_sessions=[
             SessionCost(
                 session_id=sid,
+                project_id=pid,
                 title=title or "Untitled session",
                 channel=channel,
                 cost_usd=Decimal(cost),
                 calls=n,
             )
-            for sid, title, channel, cost, n in session_rows
+            for sid, pid, title, channel, cost, n in session_rows
         ],
         recent=[UsageRecordRead.model_validate(r) for r in recent],
     )

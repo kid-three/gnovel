@@ -56,7 +56,11 @@ export function describeOperation(op: Operation, names: Names = outlineNames(und
     case 'add_panel':
       return `Add panel to ${scene(op.scene_id)}: ${op.description || op.dialogue || '(empty)'}`;
     case 'update_panel':
-      return `Edit ${panel(op.panel_id)}: ${changed({ description: op.description, dialogue: op.dialogue })}`;
+      return `Edit ${panel(op.panel_id)}: ${changed({
+        description: op.description,
+        dialogue: op.dialogue,
+        English: op.dialogue_en,
+      })}`;
     case 'upsert_character':
       return `Character ${op.name}: ${op.description ?? ''}`;
     case 'upsert_location':

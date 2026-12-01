@@ -96,6 +96,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/projects/{project_id}/export': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Export Project
+     * @description Download the artist package: script, story bible and approved images (ZIP).
+     */
+    get: operations['export_project_api_projects__project_id__export_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/projects/{project_id}/chapters': {
     parameters: {
       query?: never;
@@ -484,6 +504,94 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/chapters/{chapter_id}/review': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Review Chapter */
+    post: operations['review_chapter_api_chapters__chapter_id__review_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/chapters/{chapter_id}/translate': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Translate Chapter */
+    post: operations['translate_chapter_api_chapters__chapter_id__translate_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/projects/{project_id}/import': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Import Writing */
+    post: operations['import_writing_api_projects__project_id__import_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/usage': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Usage Summary
+     * @description Totals for the last `days` days (0: all time), optionally for one project.
+     */
+    get: operations['usage_summary_api_usage_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/sessions/{session_id}/cost': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Session Cost */
+    get: operations['session_cost_api_sessions__session_id__cost_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -527,6 +635,11 @@ export interface components {
        * @default
        */
       dialogue?: string;
+      /**
+       * Dialogue En
+       * @default
+       */
+      dialogue_en?: string;
     };
     /** AddScene */
     AddScene: {
@@ -673,6 +786,25 @@ export interface components {
        */
       created_at: string;
     };
+    /** CostGroup */
+    CostGroup: {
+      /** Key */
+      key: string;
+      /** Cost Usd */
+      cost_usd: string;
+      /** Calls */
+      calls: number;
+    };
+    /** DayCost */
+    DayCost: {
+      /**
+       * Day
+       * Format: date
+       */
+      day: string;
+      /** Cost Usd */
+      cost_usd: string;
+    };
     /** EditImage */
     EditImage: {
       /** Instruction */
@@ -760,6 +892,11 @@ export interface components {
       /** Image Url */
       readonly image_url: string | null;
     };
+    /** ImportRequest */
+    ImportRequest: {
+      /** Document Ids */
+      document_ids?: number[] | null;
+    };
     /** Location */
     Location: {
       /** Name */
@@ -830,6 +967,11 @@ export interface components {
        * @default
        */
       dialogue?: string;
+      /**
+       * Dialogue En
+       * @default
+       */
+      dialogue_en?: string;
     };
     /** NewScene */
     NewScene: {
@@ -858,6 +1000,11 @@ export interface components {
        * @default
        */
       dialogue?: string;
+      /**
+       * Dialogue En
+       * @default
+       */
+      dialogue_en?: string;
     };
     /** PanelRead */
     PanelRead: {
@@ -871,6 +1018,8 @@ export interface components {
       description: string;
       /** Dialogue */
       dialogue: string;
+      /** Dialogue En */
+      dialogue_en: string;
     };
     /** PanelUpdate */
     PanelUpdate: {
@@ -878,6 +1027,8 @@ export interface components {
       description?: string | null;
       /** Dialogue */
       dialogue?: string | null;
+      /** Dialogue En */
+      dialogue_en?: string | null;
     };
     /** ProjectCreate */
     ProjectCreate: {
@@ -1020,6 +1171,30 @@ export interface components {
       /** Summary */
       summary?: string | null;
     };
+    /** SessionCost */
+    SessionCost: {
+      /** Session Id */
+      session_id: number;
+      /** Project Id */
+      project_id: number;
+      /** Title */
+      title: string;
+      /** Channel */
+      channel: string;
+      /** Cost Usd */
+      cost_usd: string;
+      /** Calls */
+      calls: number;
+    };
+    /** SessionCostRead */
+    SessionCostRead: {
+      /** Session Id */
+      session_id: number;
+      /** Cost Usd */
+      cost_usd: string;
+      /** Calls */
+      calls: number;
+    };
     /** SessionCreate */
     SessionCreate: {
       /**
@@ -1038,7 +1213,7 @@ export interface components {
        * Channel
        * @enum {string}
        */
-      channel: 'text' | 'voice';
+      channel: 'text' | 'voice' | 'review' | 'import' | 'translate';
       /** Title */
       title: string;
       /**
@@ -1063,7 +1238,7 @@ export interface components {
        * Channel
        * @enum {string}
        */
-      channel: 'text' | 'voice';
+      channel: 'text' | 'voice' | 'review' | 'import' | 'translate';
       /** Title */
       title: string;
       /**
@@ -1178,6 +1353,8 @@ export interface components {
       description?: string | null;
       /** Dialogue */
       dialogue?: string | null;
+      /** Dialogue En */
+      dialogue_en?: string | null;
     };
     /** UpdateProject */
     UpdateProject: {
@@ -1237,6 +1414,65 @@ export interface components {
        * @default
        */
       description?: string;
+    };
+    /** UsageRecordRead */
+    UsageRecordRead: {
+      /** Id */
+      id: number;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Project Id */
+      project_id: number | null;
+      /** Session Log Id */
+      session_log_id: number | null;
+      /** Service */
+      service: string;
+      /** Mode */
+      mode: string | null;
+      /** Model */
+      model: string | null;
+      /** Task */
+      task: string | null;
+      /** Input Tokens */
+      input_tokens: number | null;
+      /** Output Tokens */
+      output_tokens: number | null;
+      /** Audio Seconds */
+      audio_seconds: string | null;
+      /** Characters */
+      characters: number | null;
+      /** Images */
+      images: number | null;
+      /** Cost Usd */
+      cost_usd: string;
+    };
+    /** UsageSummary */
+    UsageSummary: {
+      /** Days */
+      days: number | null;
+      /** Project Id */
+      project_id: number | null;
+      /** Total Usd */
+      total_usd: string;
+      /** Calls */
+      calls: number;
+      /** By Service */
+      by_service: components['schemas']['CostGroup'][];
+      /** By Mode */
+      by_mode: components['schemas']['CostGroup'][];
+      /** By Model */
+      by_model: components['schemas']['CostGroup'][];
+      /** By Task */
+      by_task: components['schemas']['CostGroup'][];
+      /** By Day */
+      by_day: components['schemas']['DayCost'][];
+      /** Top Sessions */
+      top_sessions: components['schemas']['SessionCost'][];
+      /** Recent */
+      recent: components['schemas']['UsageRecordRead'][];
     };
     /** ValidationError */
     ValidationError: {
@@ -1512,6 +1748,39 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['StoryBibleRead'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  export_project_api_projects__project_id__export_get: {
+    parameters: {
+      query?: {
+        language?: 'es' | 'en' | 'both';
+      };
+      header?: never;
+      path: {
+        project_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/zip': unknown;
         };
       };
       /** @description Validation Error */
@@ -2468,6 +2737,166 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  review_chapter_api_chapters__chapter_id__review_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        chapter_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SessionSummary'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  translate_chapter_api_chapters__chapter_id__translate_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        chapter_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SessionSummary'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  import_writing_api_projects__project_id__import_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ImportRequest'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SessionSummary'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  usage_summary_api_usage_get: {
+    parameters: {
+      query?: {
+        days?: number;
+        project_id?: number | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['UsageSummary'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  session_cost_api_sessions__session_id__cost_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        session_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SessionCostRead'];
+        };
       };
       /** @description Validation Error */
       422: {
