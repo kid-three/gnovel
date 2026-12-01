@@ -13,7 +13,9 @@ Title = Annotated[str, Field(min_length=1, max_length=200)]
 
 
 class _Op(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    # Models sometimes add stray keys (e.g. "op" inside a nested panel): ignore them
+    # rather than lose the proposal. Unknown "op" values are still rejected.
+    model_config = ConfigDict(extra="ignore")
 
 
 class NewPanel(_Op):

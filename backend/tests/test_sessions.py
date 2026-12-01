@@ -79,7 +79,7 @@ async def test_send_message_stores_turn_proposals_and_usage(
     # The prompt carries the outline with ids, and asks for structured output.
     sent = fake_openrouter.requests[0]
     assert sent["model"] == "test/live-chat"
-    assert sent["response_format"]["type"] == "json_schema"
+    assert sent["response_format"] == {"type": "json_object"}
     assert f"[chapter_id={chapter_id}]: Arrival" in sent["messages"][0]["content"]
 
     detail = (await client.get(f"/api/sessions/{sid}")).json()
@@ -147,7 +147,8 @@ async def test_openrouter_failure_returns_502_and_saves_nothing(
     client: AsyncClient, fake_openrouter: FakeOpenRouter
 ) -> None:
     _, _, sid = await _setup(client)
-    fake_openrouter.replies.append(httpx.Response(502, json={"error": {"message": "upstream"}}))
+    for _ in range(2):  # The first failure is retried once.
+        fake_openrouter.replies.append(httpx.Response(502, json={"error": {"message": "upstream"}}))
     response = await client.post(f"/api/sessions/{sid}/messages", json={"content": "Hi"})
     assert response.status_code == 502
     assert "upstream" in response.json()["detail"]

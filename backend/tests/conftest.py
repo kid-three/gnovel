@@ -136,7 +136,13 @@ class FakeOpenRouter:
             **overrides,
         }
         settings = Settings(_env_file=None, **values)
-        return OpenRouterClient(settings, transport=httpx.MockTransport(self.handler))
+
+        async def no_sleep(_: float) -> None:
+            return None
+
+        return OpenRouterClient(
+            settings, transport=httpx.MockTransport(self.handler), sleep=no_sleep
+        )
 
 
 @pytest.fixture

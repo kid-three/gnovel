@@ -4,7 +4,10 @@ Callers name a mode (live_chat, deep_reasoning, utility), never a model: the mod
 one the author picked in the app for that mode, from the options in config.
 """
 
+import asyncio
+import json
 import logging
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any
@@ -20,6 +23,8 @@ from app.services.usage import record_usage
 logger = logging.getLogger(__name__)
 
 ChatMessage = dict[str, str]
+TRANSIENT_STATUS = frozenset({408, 429, 500, 502, 503, 504})
+RETRY_DELAY_SECONDS = 3.0
 
 
 class OpenRouterError(Exception):
@@ -38,9 +43,15 @@ class ChatResult:
 
 
 class OpenRouterClient:
-    def __init__(self, settings: Settings, transport: httpx.AsyncBaseTransport | None = None):
+    def __init__(
+        self,
+        settings: Settings,
+        transport: httpx.AsyncBaseTransport | None = None,
+        sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+    ):
         self._settings = settings
         self._transport = transport  # Tests pass an httpx.MockTransport.
+        self._sleep = sleep
 
     @property
     def settings(self) -> Settings:
@@ -73,8 +84,6 @@ class OpenRouterClient:
         }
         if response_format is not None:
             body["response_format"] = response_format
-            # Only route to providers that honour response_format.
-            body["provider"] = {"require_parameters": True}
 
         data = await self._post("/chat/completions", key.get_secret_value(), body)
 
@@ -102,6 +111,18 @@ class OpenRouterClient:
         return ChatResult(content=content, model=record.model or model, usage=record)
 
     async def _post(self, path: str, key: str, body: dict[str, Any]) -> dict[str, Any]:
+        """POST with one retry for transient failures (rate limits, upstream errors)."""
+        try:
+            return await self._post_once(path, key, body)
+        except _TransientError as exc:
+            logger.warning("OpenRouter call failed (%s); retrying once", exc)
+            await self._sleep(RETRY_DELAY_SECONDS)
+            try:
+                return await self._post_once(path, key, body)
+            except _TransientError as again:
+                raise OpenRouterError(str(again)) from again
+
+    async def _post_once(self, path: str, key: str, body: dict[str, Any]) -> dict[str, Any]:
         headers = {
             "Authorization": f"Bearer {key}",
             "X-Title": "Graphic Novel Studio",
@@ -116,7 +137,7 @@ class OpenRouterClient:
         except httpx.TimeoutException as exc:
             raise OpenRouterError("OpenRouter timed out") from exc
         except httpx.HTTPError as exc:
-            raise OpenRouterError(f"Could not reach OpenRouter: {type(exc).__name__}") from exc
+            raise _TransientError(f"Could not reach OpenRouter: {type(exc).__name__}") from exc
 
         try:
             data: dict[str, Any] = response.json()
@@ -125,10 +146,35 @@ class OpenRouterClient:
         error = data.get("error")
         if response.is_error or error:
             message = error.get("message") if isinstance(error, dict) else None
-            raise OpenRouterError(
-                f"OpenRouter error ({response.status_code}): {message or response.reason_phrase}"
+            raw = (error.get("metadata") or {}).get("raw") if isinstance(error, dict) else None
+            code = error.get("code") if isinstance(error, dict) else None
+            status_code = code if isinstance(code, int) else response.status_code
+            detail = message or response.reason_phrase
+            if raw:  # The provider's own message says what was wrong.
+                detail = f"{detail}: {_provider_message(raw)}"
+            text = f"OpenRouter error ({status_code}): {detail}"
+            transient = status_code in TRANSIENT_STATUS or (
+                message == "Provider returned error" and not raw
             )
+            raise _TransientError(text) if transient else OpenRouterError(text)
         return data
+
+
+class _TransientError(OpenRouterError):
+    """Worth one retry: rate limit, upstream outage, a provider error with no detail."""
+
+
+def _provider_message(raw: object) -> str:
+    """The message inside a provider's raw error (often JSON), shortened."""
+    text = str(raw)
+    try:
+        data = json.loads(text)
+        inner = data.get("error", data) if isinstance(data, dict) else data
+        if isinstance(inner, dict) and inner.get("message"):
+            text = str(inner["message"])
+    except ValueError:
+        pass
+    return text[:300]
 
 
 def get_openrouter() -> OpenRouterClient:

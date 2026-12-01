@@ -61,7 +61,8 @@ services:
     environment:
       DATABASE_URL: ${DATABASE_URL:-postgresql+asyncpg://gnovel:gnovel@db:5432/gnovel}
       REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
-    command: ["uv", "run", "--no-sync", "arq", "app.jobs.worker.WorkerSettings", "--watch", "app"]
+    # watchfiles restarts the whole process on code changes (arq --watch keeps old modules).
+    command: ["uv", "run", "--no-sync", "watchfiles", "--filter", "python", "arq app.jobs.worker.WorkerSettings", "app"]
     volumes:
       - ./backend/app:/app/app
       - media:/app/media

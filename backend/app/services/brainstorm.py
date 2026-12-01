@@ -74,14 +74,10 @@ translation of the dialogue for the English edition)
 
 
 def response_format() -> dict[str, Any]:
-    return {
-        "type": "json_schema",
-        "json_schema": {
-            "name": "brainstorm_reply",
-            "strict": False,
-            "schema": BrainstormReply.model_json_schema(),
-        },
-    }
+    """Plain JSON mode. A JSON schema would be stricter, but providers differ too much in
+    what they accept (Anthropic refuses oneOf and large schemas), so the format lives in
+    the prompt and parse_reply validates every proposal with Pydantic."""
+    return {"type": "json_object"}
 
 
 async def build_story_context(

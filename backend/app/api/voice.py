@@ -105,7 +105,7 @@ async def _relay_utterance(
         pump.cancel()
         over.cancel()
 
-    await websocket.send_json({"type": "processing", "text": builder.text})
+    await websocket.send_json({"type": "processing", "text": builder.live_text})
     if not reader.done():
         with contextlib.suppress(Exception):
             await dg.send(json.dumps({"type": "CloseStream"}))

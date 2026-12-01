@@ -63,7 +63,7 @@ async def test_chat_sends_auth_header_and_response_format(
     assert seen[0].url.path.endswith("/chat/completions")
     body = json.loads(seen[0].content)
     assert body["response_format"] == {"type": "json_object"}
-    assert body["provider"] == {"require_parameters": True}
+    assert "provider" not in body
 
 
 async def test_missing_key_or_model_is_not_configured(
@@ -105,3 +105,56 @@ async def test_timeout_raises_openrouter_error(
     async with session_factory() as session:
         with pytest.raises(OpenRouterError, match="timed out"):
             await fake.client().chat(session, mode="live_chat", messages=MESSAGES, task="t")
+
+
+async def test_provider_error_message_is_included(
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    fake = FakeOpenRouter()
+    raw = json.dumps(
+        {"type": "error", "error": {"message": "Schema type 'oneOf' is not supported"}}
+    )
+    fake.replies.append(
+        httpx.Response(
+            400,
+            json={"error": {"message": "Provider returned error", "metadata": {"raw": raw}}},
+        )
+    )
+    async with session_factory() as session:
+        with pytest.raises(OpenRouterError) as excinfo:
+            await fake.client().chat(session, mode="live_chat", messages=MESSAGES, task="t")
+    assert str(excinfo.value) == (
+        "OpenRouter error (400): Provider returned error: Schema type 'oneOf' is not supported"
+    )
+
+
+def test_brainstorm_asks_for_json_mode() -> None:
+    from app.services.brainstorm import response_format
+
+    assert response_format() == {"type": "json_object"}
+
+
+async def test_transient_error_is_retried_once(
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    fake = FakeOpenRouter()
+    fake.replies.append(httpx.Response(429, json={"error": {"message": "Rate limited"}}))
+    fake.reply("second time lucky")
+    async with session_factory() as session:
+        result = await fake.client().chat(session, mode="live_chat", messages=MESSAGES, task="t")
+    assert result.content == "second time lucky"
+    assert len(fake.requests) == 2
+
+
+async def test_persistent_failure_raises_after_one_retry(
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    fake = FakeOpenRouter()
+    for _ in range(2):
+        fake.replies.append(
+            httpx.Response(400, json={"error": {"message": "Provider returned error"}})
+        )
+    async with session_factory() as session:
+        with pytest.raises(OpenRouterError, match="Provider returned error"):
+            await fake.client().chat(session, mode="live_chat", messages=MESSAGES, task="t")
+    assert len(fake.requests) == 2
