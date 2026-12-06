@@ -9,17 +9,21 @@ the access control. Any device with Tailscale switched on and logged in to your 
 - `compose.prod.yml` (the server's `.env` sets `COMPOSE_FILE=compose.prod.yml`, so plain
   `docker compose` uses it there): `db`, `redis`, `backend`, `worker`, `backup`, and `web`.
 - `web` is Caddy with the built PWA (`frontend/Dockerfile.prod`) and the config in
-  `deploy/caddy/Caddyfile`. It proxies `/api`, `/ws`, `/media` and `/health` to the backend on
-  `127.0.0.1:8000` (loopback only).
+  `deploy/caddy/Caddyfile`. It serves plain http on `127.0.0.1:8080` and proxies `/api`, `/ws`,
+  `/media` and `/health` to the backend on `127.0.0.1:8000` (loopback only).
+- **The server's shared Caddy** (`~/apps/caddy`, source in the pw-manager repo under
+  `hetzner/caddy/`) owns port 443 for every app on the server. It does HTTPS and the Tailscale
+  check, and forwards `gnovel.kbarcelo.com` to `127.0.0.1:8080`. Stopping gnovel doesn't affect
+  other apps, and stopping that Caddy makes gnovel unreachable.
 - **Tailscale only, three layers:**
   1. DNS (Cloudflare): `gnovel` is an A record to the server's Tailscale address
      (100.103.164.126), DNS only (grey cloud), no AAAA record.
-  2. Caddy answers only clients from Tailscale addresses (`100.64.0.0/10`, `fd7a:115c:a1e0::/48`)
+  2. The shared Caddy answers only clients from Tailscale addresses (`100.64.0.0/10`, `fd7a:115c:a1e0::/48`)
      and drops every other connection without a response.
   3. Nothing else is published: Postgres and Redis stay inside Docker, the backend is on
      loopback, and port 80 is not opened.
-- **HTTPS:** Let's Encrypt can't reach a Tailscale-only name, so Caddy proves ownership with a
-  DNS challenge through Cloudflare. `CLOUDFLARE_API_TOKEN` in the server's `.env` is a
+- **HTTPS:** Let's Encrypt can't reach a Tailscale-only name, so the shared Caddy proves ownership
+  with a DNS challenge through Cloudflare. `CLOUDFLARE_API_TOKEN` in `~/apps/caddy/.env` is a
   Cloudflare token with *DNS Write* on kbarcelo.com, limited to the server's public IPs. It never
   expires; if you revoke it, certificate renewal (about every 60 days) fails.
 
@@ -33,7 +37,8 @@ docker compose up -d --build      # migrations run when the backend starts
 docker compose logs -f backend worker web
 ```
 
-After editing only the Caddyfile: `docker compose exec web caddy reload --config /etc/caddy/Caddyfile`.
+After editing only `deploy/caddy/Caddyfile`: `docker compose restart web` (its admin API is off,
+because the shared Caddy uses `localhost:2019`).
 
 ## Checks after a change
 
@@ -73,12 +78,10 @@ docker compose up -d
 - **Docker port publishing hides Tailscale clients.** With `ports: "443:443"`, tailnet
   connections reached Caddy through `docker-proxy` and showed up as the Docker gateway
   (172.18.0.1), so the address check could not tell them apart. `web` therefore uses
-  `network_mode: host`, which gives Caddy the real client address.
-- Caddy's admin API listens on `localhost:2019` of the server (host network). Only local users
-  can reach it.
-- The server is also meant for future public sites. Only one program can own port 443, so a
-  public site would become another block in this Caddyfile (without the Tailscale rule). At that
-  point, move Caddy into its own small proxy stack shared by the apps.
+  `network_mode: host`, which gives Caddy the real client address. The shared Caddy keeps
+  that setup.
+- Only one program can own port 443, so Caddy now lives in its own stack (`~/apps/caddy`) shared
+  by every app on the server. A new app gets a site block there and listens on a loopback port.
 - The old development copy on kserv is stopped and kept as a fallback (`docker compose up -d` in
   `~/projects/gnovel`). Don't run both against the same Deepgram/OpenRouter keys and expect the
   Usage pages to agree: each has its own database.

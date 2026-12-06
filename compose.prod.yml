@@ -2,7 +2,8 @@
 #   docker compose -f compose.prod.yml up -d --build
 # On the server, COMPOSE_FILE=compose.prod.yml in .env makes plain `docker compose` use this file.
 # Differences from docker-compose.yml (local development): no source mounts or auto-reload,
-# the PWA is built once and served by Caddy, and only Caddy publishes a port (443).
+# the PWA is built once and served by Caddy on 127.0.0.1:8080. HTTPS and the Tailscale-only check
+# are done by the server's shared Caddy (~/apps/caddy), which forwards gnovel.kbarcelo.com here.
 name: gnovel
 
 services:
@@ -66,10 +67,9 @@ services:
       redis:
         condition: service_healthy
 
-  # Caddy: HTTPS (certificate via Cloudflare DNS), the built PWA, and /api, /ws, /media proxied
-  # to the backend. Answers Tailscale addresses only (deploy/caddy/Caddyfile).
-  # Host network so Caddy sees each client's real address: through Docker's port publishing,
-  # Tailscale clients arrived as the Docker gateway (172.18.0.1) and could not be told apart.
+  # Caddy: the built PWA, and /api, /ws, /media proxied to the backend, on plain http at
+  # 127.0.0.1:8080 (deploy/caddy/Caddyfile). The shared Caddy in ~/apps/caddy does HTTPS and the
+  # Tailscale-only check in front of it. Host network so it can reach the backend on 127.0.0.1:8000.
   web:
     build:
       context: ./frontend
@@ -77,7 +77,6 @@ services:
     restart: unless-stopped
     environment:
       GNOVEL_DOMAIN: ${GNOVEL_DOMAIN:?set GNOVEL_DOMAIN in .env}
-      CLOUDFLARE_API_TOKEN: ${CLOUDFLARE_API_TOKEN:?set CLOUDFLARE_API_TOKEN in .env}
     network_mode: host
     volumes:
       # The folder, not the file: editors replace the file, which a file mount would miss.

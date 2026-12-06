@@ -1,18 +1,19 @@
-# Production Caddy for gnovel (compose.prod.yml, service "web").
-# GNOVEL_DOMAIN resolves to the server's Tailscale address, so Let's Encrypt cannot reach it:
-# the certificate comes from a DNS challenge with a Cloudflare token instead.
-# Caddy runs on the host network (compose.prod.yml); the backend listens on 127.0.0.1:8000.
-# After editing: docker compose exec web caddy reload --config /etc/caddy/Caddyfile
-
+# Production Caddy for gnovel (compose.prod.yml, service "web"): the built PWA, and /api, /ws, /media
+# proxied to the backend. Plain http on 127.0.0.1:8080 only.
+# HTTPS and the Tailscale-only check are done by the server's shared Caddy (~/apps/caddy), which
+# forwards gnovel.kbarcelo.com here. Caddy runs on the host network; the backend listens on 127.0.0.1:8000.
+# Admin API is off (the shared Caddy owns localhost:2019), so after editing: docker compose restart web
 {
-	# No port 80: certificates come over DNS, and nobody should reach this server over http.
-	auto_https disable_redirects
+	auto_https off
+	admin off
+	servers {
+		# Accept X-Forwarded-* from the shared Caddy on the same host.
+		trusted_proxies static 127.0.0.1/32
+	}
 }
 
-{$GNOVEL_DOMAIN} {
-	tls {
-		dns cloudflare {env.CLOUDFLARE_API_TOKEN}
-	}
+http://127.0.0.1:8080 {
+	bind 127.0.0.1
 
 	encode zstd gzip
 	header {
@@ -29,24 +30,13 @@
 		max_size 20MB
 	}
 
-	# Tailscale only. The app has no login: the tailnet is the access control.
-	# Everything sits inside handle blocks on purpose: Caddy runs handle before abort, so a bare
-	# "abort @outside" next to a catch-all handle would never run.
-	@tailnet remote_ip 100.64.0.0/10 fd7a:115c:a1e0::/48
-	handle @tailnet {
-		@backend path /api/* /ws/* /media/* /health
-		handle @backend {
-			reverse_proxy 127.0.0.1:8000
-		}
-		handle {
-			root * /srv
-			try_files {path} /index.html
-			file_server
-		}
+	@backend path /api/* /ws/* /media/* /health
+	handle @backend {
+		reverse_proxy 127.0.0.1:8000
 	}
-
-	# Anyone else (the public internet): drop the connection without a response.
 	handle {
-		abort
+		root * /srv
+		try_files {path} /index.html
+		file_server
 	}
 }
