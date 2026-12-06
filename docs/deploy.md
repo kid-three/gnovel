@@ -48,9 +48,14 @@ curl --resolve gnovel.kbarcelo.com:443:5.222.31.80 https://gnovel.kbarcelo.com/h
 ## Backups
 
 The `backup` service writes a nightly `pg_dump` (03:00 UTC, kept 7 days) and copies new images
-into `~/apps/gnovel/backups` **on the server itself**. That protects against mistakes in the app,
-not against losing the server. Copying them off the server (for example to kserv over Tailscale)
-is still open.
+into `~/apps/gnovel/backups` on the server.
+
+**Off-server copy:** every night at 05:30 (Madrid time) kserv pulls that folder over Tailscale
+into `~/backups/gnovel-server/`, with `scripts/pull-server-backups.sh` (user crontab of
+`kbarcelo` on kserv: `crontab -l`). Dumps are kept 30 days there, images forever. Each run adds a
+line to `~/backups/gnovel-server/pull.log`: `ok: N new files`, `ERROR: ...` if the server could
+not be reached, or `WARNING` if the newest dump is more than two days old. Check it now and then:
+`tail ~/backups/gnovel-server/pull.log`.
 
 Restore a dump into a fresh database:
 

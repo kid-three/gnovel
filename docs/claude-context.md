@@ -10,7 +10,8 @@ Last updated: 2026-12-01, end of build step 6.
   https://gnovel.kbarcelo.com, Tailscale only (no app login, author's choice). Read
   docs/deploy.md before touching it, including its gotchas (Caddy handle/abort order, Docker
   port publishing hiding Tailscale client IPs). The kserv dev stack is stopped, kept as fallback.
-  clientFeedback on the server was stopped at the author's request (data kept on disk).
+  kserv pulls the server's backups nightly (cron 05:30 Madrid, scripts/pull-server-backups.sh,
+  into ~/backups/gnovel-server). clientFeedback on the server was stopped at the author's request (data kept on disk).
 
 - All six build steps are done. Branches are stacked and pushed to
   git@github.com:kid-three/gnovel.git: step-1-skeleton → step-2-data-model → step-3-brainstorm →

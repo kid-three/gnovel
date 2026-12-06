@@ -3,7 +3,8 @@
 **Now live on the Hetzner server: https://gnovel.kbarcelo.com**, only over Tailscale (switch
 Tailscale on to use it, on the phone too). Details, updating and backups: docs/deploy.md.
 The kserv copy is stopped and kept as a fallback; your usage history and model choices moved
-over (there were no projects yet). Open: copying the server's nightly backups off the server.
+over (there were no projects yet). Nightly backups are copied from the server to kserv (`~/backups/gnovel-server/`); check
+`tail ~/backups/gnovel-server/pull.log` now and then.
 
 All six build steps are done, plus an in-app model switcher, Spanish/English support throughout,
 English translation of the dialogue, and importing your existing writing.
