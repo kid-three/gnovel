@@ -40,6 +40,8 @@ services:
       APP_ENV: production
       REDIS_URL: redis://redis:6379/0
     # The image's default command: run migrations, then uvicorn without --reload.
+    ports:
+      - "127.0.0.1:8000:8000"   # loopback only: Caddy (host network) proxies here
     volumes:
       - media:/app/media
     depends_on:
@@ -66,6 +68,8 @@ services:
 
   # Caddy: HTTPS (certificate via Cloudflare DNS), the built PWA, and /api, /ws, /media proxied
   # to the backend. Answers Tailscale addresses only (deploy/caddy/Caddyfile).
+  # Host network so Caddy sees each client's real address: through Docker's port publishing,
+  # Tailscale clients arrived as the Docker gateway (172.18.0.1) and could not be told apart.
   web:
     build:
       context: ./frontend
@@ -74,8 +78,7 @@ services:
     environment:
       GNOVEL_DOMAIN: ${GNOVEL_DOMAIN:?set GNOVEL_DOMAIN in .env}
       CLOUDFLARE_API_TOKEN: ${CLOUDFLARE_API_TOKEN:?set CLOUDFLARE_API_TOKEN in .env}
-    ports:
-      - "443:443"
+    network_mode: host
     volumes:
       # The folder, not the file: editors replace the file, which a file mount would miss.
       - ./deploy/caddy:/etc/caddy:ro

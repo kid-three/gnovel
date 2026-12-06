@@ -72,6 +72,9 @@ of new images into `./backups/media`). Generated images live in the `media` Dock
 Tailscale network, `tailscale serve --bg 5173` on the server gives you
 `https://<machine>.<tailnet>.ts.net`.
 
+**Production** runs on the Hetzner server at https://gnovel.kbarcelo.com, reachable only over
+Tailscale: see [docs/deploy.md](docs/deploy.md).
+
 ### Keys
 
 | Variable | Where to get it |

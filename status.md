@@ -1,8 +1,12 @@
-# Status (1 December 2026, evening)
+# Status (6 December 2026)
+
+**Now live on the Hetzner server: https://gnovel.kbarcelo.com**, only over Tailscale (switch
+Tailscale on to use it, on the phone too). Details, updating and backups: docs/deploy.md.
+The kserv copy is stopped and kept as a fallback; your usage history and model choices moved
+over (there were no projects yet). Open: copying the server's nightly backups off the server.
 
 All six build steps are done, plus an in-app model switcher, Spanish/English support throughout,
-English translation of the dialogue, and importing your existing writing. Everything is running
-on kserv right now (`docker compose ps`).
+English translation of the dialogue, and importing your existing writing.
 
 Tests: 86 backend and 34 frontend, all passing. I also ran these once against the real services
 on a throwaway project, which I then deleted: typed brainstorm, a full spoken turn (Spanish speech,
@@ -128,12 +132,10 @@ If something fails, the error message is shown in the page. The backend log help
 - **Long tasks** (review, import, translate) run in the background worker: you can leave the
   page. If the worker restarts in the middle of an image, that version is marked failed and you
   can retry.
-- **Your database password** is still the default `gnovel`. The database is only reachable inside
-  Docker, so it's low risk, but it should change before the move to Hetzner.
+- **Database password:** the server uses a new random one; the kserv copy still has the default.
 
 ## What's next (suggestions)
 
 - Tag a version on `master`.
-- A production build (Caddy or nginx serving the built PWA, HTTPS) for the Hetzner move.
 - Editing panels inline in the Outline (today: through proposals or the add forms).
 - Lettering preview: speech balloons over approved images, in Spanish or English.

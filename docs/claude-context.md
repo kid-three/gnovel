@@ -6,6 +6,12 @@ Last updated: 2026-12-01, end of build step 6.
 
 ## Where things stand
 
+- **Production is on the Hetzner server** (`ssh kbweb`, `~/apps/gnovel`, `compose.prod.yml`),
+  https://gnovel.kbarcelo.com, Tailscale only (no app login, author's choice). Read
+  docs/deploy.md before touching it, including its gotchas (Caddy handle/abort order, Docker
+  port publishing hiding Tailscale client IPs). The kserv dev stack is stopped, kept as fallback.
+  clientFeedback on the server was stopped at the author's request (data kept on disk).
+
 - All six build steps are done. Branches are stacked and pushed to
   git@github.com:kid-three/gnovel.git: step-1-skeleton → step-2-data-model → step-3-brainstorm →
   step-4-voice (model-switcher was fast-forwarded into it) → step-5-storyboard → step-6-costs-export.
@@ -103,5 +109,5 @@ Last updated: 2026-12-01, end of build step 6.
 
 ## Ideas not done yet (also in status.md)
 
-Production build for Hetzner (Caddy + built PWA), inline panel editing in the
+Inline panel editing in the
 Outline, a lettering preview over approved images, pushing job progress over a WebSocket.

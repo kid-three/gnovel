@@ -1,16 +1,18 @@
 # Production Caddy for gnovel (compose.prod.yml, service "web").
 # GNOVEL_DOMAIN resolves to the server's Tailscale address, so Let's Encrypt cannot reach it:
 # the certificate comes from a DNS challenge with a Cloudflare token instead.
+# Caddy runs on the host network (compose.prod.yml); the backend listens on 127.0.0.1:8000.
 # After editing: docker compose exec web caddy reload --config /etc/caddy/Caddyfile
+
+{
+	# No port 80: certificates come over DNS, and nobody should reach this server over http.
+	auto_https disable_redirects
+}
 
 {$GNOVEL_DOMAIN} {
 	tls {
 		dns cloudflare {env.CLOUDFLARE_API_TOKEN}
 	}
-
-	# Tailscale only. The app has no login: the tailnet is the access control.
-	@outside not remote_ip 100.64.0.0/10 fd7a:115c:a1e0::/48 127.0.0.1/8
-	abort @outside
 
 	encode zstd gzip
 	header {
@@ -19,23 +21,32 @@
 		Referrer-Policy "same-origin"
 		-Server
 	}
+	# The service worker and its manifest must never be cached, or updates would not arrive.
+	@nocache path /sw.js /registerSW.js /manifest.webmanifest /index.html
+	header @nocache Cache-Control "no-cache"
 	# Uploads are capped at 10 MB by the backend; leave room for the multipart overhead.
 	request_body {
 		max_size 20MB
 	}
 
-	@backend path /api/* /ws/* /media/* /health
-	handle @backend {
-		reverse_proxy backend:8000
+	# Tailscale only. The app has no login: the tailnet is the access control.
+	# Everything sits inside handle blocks on purpose: Caddy runs handle before abort, so a bare
+	# "abort @outside" next to a catch-all handle would never run.
+	@tailnet remote_ip 100.64.0.0/10 fd7a:115c:a1e0::/48
+	handle @tailnet {
+		@backend path /api/* /ws/* /media/* /health
+		handle @backend {
+			reverse_proxy 127.0.0.1:8000
+		}
+		handle {
+			root * /srv
+			try_files {path} /index.html
+			file_server
+		}
 	}
 
-	# The service worker and its manifest must never be cached, or updates would not arrive.
-	@nocache path /sw.js /registerSW.js /manifest.webmanifest /index.html
-	header @nocache Cache-Control "no-cache"
-
+	# Anyone else (the public internet): drop the connection without a response.
 	handle {
-		root * /srv
-		try_files {path} /index.html
-		file_server
+		abort
 	}
 }
