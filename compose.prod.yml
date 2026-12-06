@@ -1,0 +1,112 @@
+# Production stack (the Hetzner server). Reachable only over Tailscale; see docs/deploy.md.
+#   docker compose -f compose.prod.yml up -d --build
+# On the server, COMPOSE_FILE=compose.prod.yml in .env makes plain `docker compose` use this file.
+# Differences from docker-compose.yml (local development): no source mounts or auto-reload,
+# the PWA is built once and served by Caddy, and only Caddy publishes a port (443).
+name: gnovel
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-gnovel}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-gnovel}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      APP_ENV: production
+      REDIS_URL: redis://redis:6379/0
+    # The image's default command: run migrations, then uvicorn without --reload.
+    volumes:
+      - media:/app/media
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  worker:
+    build: ./backend
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      APP_ENV: production
+      REDIS_URL: redis://redis:6379/0
+    command: ["uv", "run", "--no-sync", "arq", "app.jobs.worker.WorkerSettings"]
+    volumes:
+      - media:/app/media
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  # Caddy: HTTPS (certificate via Cloudflare DNS), the built PWA, and /api, /ws, /media proxied
+  # to the backend. Answers Tailscale addresses only (deploy/caddy/Caddyfile).
+  web:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.prod
+    restart: unless-stopped
+    environment:
+      GNOVEL_DOMAIN: ${GNOVEL_DOMAIN:?set GNOVEL_DOMAIN in .env}
+      CLOUDFLARE_API_TOKEN: ${CLOUDFLARE_API_TOKEN:?set CLOUDFLARE_API_TOKEN in .env}
+    ports:
+      - "443:443"
+    volumes:
+      # The folder, not the file: editors replace the file, which a file mount would miss.
+      - ./deploy/caddy:/etc/caddy:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - backend
+
+  backup:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    user: "${BACKUP_UID:-1000}:${BACKUP_GID:-1000}"
+    environment:
+      PGHOST: db
+      PGUSER: ${POSTGRES_USER:-gnovel}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: ${POSTGRES_DB:-gnovel}
+      BACKUP_HOUR: ${BACKUP_HOUR:-3}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-7}
+    entrypoint: ["/scripts/pg-backup.sh"]
+    volumes:
+      - ./scripts:/scripts:ro
+      - ./backups:/backups
+      - media:/media:ro
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  pgdata:
+  redisdata:
+  media:
+  caddy_data:
+  caddy_config:

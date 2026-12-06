@@ -1,0 +1,41 @@
+# Production Caddy for gnovel (compose.prod.yml, service "web").
+# GNOVEL_DOMAIN resolves to the server's Tailscale address, so Let's Encrypt cannot reach it:
+# the certificate comes from a DNS challenge with a Cloudflare token instead.
+# After editing: docker compose exec web caddy reload --config /etc/caddy/Caddyfile
+
+{$GNOVEL_DOMAIN} {
+	tls {
+		dns cloudflare {env.CLOUDFLARE_API_TOKEN}
+	}
+
+	# Tailscale only. The app has no login: the tailnet is the access control.
+	@outside not remote_ip 100.64.0.0/10 fd7a:115c:a1e0::/48 127.0.0.1/8
+	abort @outside
+
+	encode zstd gzip
+	header {
+		X-Robots-Tag "noindex, nofollow"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "same-origin"
+		-Server
+	}
+	# Uploads are capped at 10 MB by the backend; leave room for the multipart overhead.
+	request_body {
+		max_size 20MB
+	}
+
+	@backend path /api/* /ws/* /media/* /health
+	handle @backend {
+		reverse_proxy backend:8000
+	}
+
+	# The service worker and its manifest must never be cached, or updates would not arrive.
+	@nocache path /sw.js /registerSW.js /manifest.webmanifest /index.html
+	header @nocache Cache-Control "no-cache"
+
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
+}

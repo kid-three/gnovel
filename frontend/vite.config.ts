@@ -24,6 +24,9 @@ export default defineConfig({
         start_url: '/',
         icons: [{ src: 'icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' }],
       },
+      // Backend URLs opened as pages or downloads (export ZIP, images) must reach the backend,
+      // not get the app shell back from the service worker.
+      workbox: { navigateFallbackDenylist: [/^\/(api|media|ws|health)(\/|$)/] },
       devOptions: { enabled: false },
     }),
   ],
