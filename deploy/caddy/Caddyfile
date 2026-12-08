@@ -12,7 +12,9 @@
 	}
 }
 
-http://127.0.0.1:8080 {
+# ":8080", not "http://127.0.0.1:8080": a host in the site address also matches the Host header,
+# and the shared Caddy forwards Host: gnovel.kbarcelo.com, which got an empty 200. bind keeps it local.
+http://:8080 {
 	bind 127.0.0.1
 
 	encode zstd gzip

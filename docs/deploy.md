@@ -72,6 +72,12 @@ docker compose up -d
 
 ## Gotchas (learned while setting this up)
 
+- **The inner Caddy's site address must not name a host.** With `http://127.0.0.1:8080`, Caddy
+  only answers requests whose Host header is `127.0.0.1`. The shared Caddy forwards
+  `Host: gnovel.kbarcelo.com`, so every request got an empty 200 and the browser showed a blank
+  page. The site is `http://:8080` with `bind 127.0.0.1`. Testing with
+  `curl http://127.0.0.1:8080/` hides this; use `curl -H 'Host: gnovel.kbarcelo.com' http://127.0.0.1:8080/`.
+
 - **Caddy runs `handle` before `abort`.** A bare `abort @outside` next to a catch-all `handle`
   never runs. That is why every route sits inside `handle @tailnet { ... }` with a final
   `handle { abort }`.
