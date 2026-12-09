@@ -10,6 +10,7 @@ const outline = {
   logline: 'A port town that drowns every winter',
   created_at: '2026-11-27T00:00:00Z',
   updated_at: '2026-11-27T00:00:00Z',
+  unsorted: [],
   chapters: [
     {
       id: 10,

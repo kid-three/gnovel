@@ -5,6 +5,9 @@ import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { api, unwrap } from '../api/client';
 import { AddForm } from '../components/AddForm';
 import { forgetProject, lastProjectId, rememberProject } from '../lastProject';
+import { MoveScene, type MoveTarget } from '../outline/MoveScene';
+import { SceneItem } from '../outline/SceneItem';
+import { useCollapsed } from '../outline/useCollapsed';
 import { ContextSection } from './ContextSection';
 
 /** /outline: open the last project, or go pick one. */
@@ -66,6 +69,36 @@ export function OutlinePage() {
     onSuccess: refresh,
   });
 
+  const addUnsortedScene = useMutation({
+    mutationFn: async (title: string) =>
+      unwrap(
+        await api.POST('/api/projects/{project_id}/unsorted/scenes', {
+          params: { path: { project_id: projectId } },
+          body: { title },
+        }),
+      ),
+    onSuccess: refresh,
+  });
+
+  const collapse = useCollapsed(projectId);
+  const [moving, setMoving] = useState<number | null>(null);
+  const moveScene = useMutation({
+    mutationFn: async ({ sceneId, target }: { sceneId: number; target: MoveTarget }) =>
+      unwrap(
+        await api.POST('/api/scenes/{scene_id}/move', {
+          params: { path: { scene_id: sceneId } },
+          body: { chapter_id: target.chapterId, position: target.position },
+        }),
+      ),
+    onSuccess: (updated, { target }) => {
+      queryClient.setQueryData(queryKey, updated);
+      setMoving(null);
+      // Keep the moved scene in view: open the part it went to.
+      const key = target.chapterId === null ? 'unsorted' : `c${target.chapterId}`;
+      if (collapse.isCollapsed(key)) collapse.toggle(key);
+    },
+  });
+
   const navigate = useNavigate();
   const [language, setLanguage] = useState<'both' | 'es' | 'en'>('both');
   const chapterTask = useMutation({
@@ -98,6 +131,58 @@ export function OutlinePage() {
     );
 
   const project = outline.data;
+  const allScenes = [...project.chapters.flatMap((c) => c.scenes), ...project.unsorted];
+
+  const renderScene = (
+    scene: (typeof allScenes)[number],
+    label: string,
+    arrows: { up: MoveTarget | null; down: MoveTarget | null },
+  ) => (
+    <SceneItem
+      key={scene.id}
+      scene={scene}
+      label={label}
+      collapsed={collapse.isCollapsed(`s${scene.id}`)}
+      onToggle={() => collapse.toggle(`s${scene.id}`)}
+      canUp={arrows.up !== null}
+      canDown={arrows.down !== null}
+      onUp={() => arrows.up && moveScene.mutate({ sceneId: scene.id, target: arrows.up })}
+      onDown={() => arrows.down && moveScene.mutate({ sceneId: scene.id, target: arrows.down })}
+      onMove={() => setMoving(moving === scene.id ? null : scene.id)}
+      busy={moveScene.isPending}
+      moveForm={
+        moving === scene.id && (
+          <MoveScene
+            outline={project}
+            scene={scene}
+            pending={moveScene.isPending}
+            onMove={(target) => moveScene.mutate({ sceneId: scene.id, target })}
+            onCancel={() => setMoving(null)}
+          />
+        )
+      }
+    >
+      <ol className="space-y-1 pl-4 text-sm text-zinc-300">
+        {scene.panels.map((panel, pi) => (
+          <li key={panel.id}>
+            <span className="text-zinc-500">Panel {pi + 1}: </span>
+            {panel.description || <em className="text-zinc-500">no description</em>}
+            {panel.dialogue && (
+              <span className="block pl-4 italic text-zinc-400">“{panel.dialogue}”</span>
+            )}
+            {panel.dialogue_en && (
+              <span className="block pl-4 italic text-zinc-500">EN: “{panel.dialogue_en}”</span>
+            )}
+          </li>
+        ))}
+      </ol>
+      <AddForm
+        label={`New panel in ${scene.title}`}
+        placeholder="Describe a panel"
+        onAdd={(description) => addPanel.mutateAsync({ sceneId: scene.id, description })}
+      />
+    </SceneItem>
+  );
   return (
     <div className="space-y-8">
       <header>
@@ -123,81 +208,154 @@ export function OutlinePage() {
       </header>
 
       <section className="space-y-4">
-        <h2 className="text-lg font-semibold">Outline</h2>
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="mr-auto text-lg font-semibold">Outline</h2>
+          <button
+            type="button"
+            onClick={() => collapse.setAll(allScenes.map((scene) => `s${scene.id}`))}
+            className="rounded border border-zinc-700 px-3 py-1.5 text-xs"
+          >
+            Titles only
+          </button>
+          <button
+            type="button"
+            onClick={() => collapse.setAll(project.chapters.map((c) => `c${c.id}`))}
+            className="rounded border border-zinc-700 px-3 py-1.5 text-xs"
+          >
+            Collapse all
+          </button>
+          <button
+            type="button"
+            onClick={() => collapse.setAll([])}
+            className="rounded border border-zinc-700 px-3 py-1.5 text-xs"
+          >
+            Expand all
+          </button>
+        </div>
+        {moveScene.isError && <p className="text-sm text-red-400">{moveScene.error.message}</p>}
         {project.chapters.length === 0 && <p className="text-sm text-zinc-500">No chapters yet.</p>}
         <ol className="space-y-4">
-          {project.chapters.map((chapter, ci) => (
-            <li key={chapter.id} className="space-y-3 rounded-xl border border-zinc-800 p-4">
-              <div className="flex flex-wrap items-center gap-2">
-                <h3 className="mr-auto font-medium">
-                  <span className="text-zinc-500">Ch {ci + 1} · </span>
-                  {chapter.title}
-                </h3>
-                <button
-                  type="button"
-                  disabled={chapterTask.isPending}
-                  onClick={() => chapterTask.mutate({ chapterId: chapter.id, kind: 'review' })}
-                  className="rounded border border-zinc-700 px-2 py-1 text-xs disabled:opacity-40"
-                >
-                  Review
-                </button>
-                <button
-                  type="button"
-                  disabled={chapterTask.isPending}
-                  onClick={() => chapterTask.mutate({ chapterId: chapter.id, kind: 'translate' })}
-                  className="rounded border border-zinc-700 px-2 py-1 text-xs disabled:opacity-40"
-                >
-                  Translate to English
-                </button>
-              </div>
-              <ol className="space-y-3 border-l border-zinc-800 pl-3">
-                {chapter.scenes.map((scene, si) => (
-                  <li key={scene.id} className="space-y-2">
-                    <h4 className="text-sm font-medium">
-                      <span className="text-zinc-500">Scene {si + 1} · </span>
-                      {scene.title}
-                    </h4>
-                    <ol className="space-y-1 pl-3 text-sm text-zinc-300">
-                      {scene.panels.map((panel, pi) => (
-                        <li key={panel.id}>
-                          <span className="text-zinc-500">Panel {pi + 1}: </span>
-                          {panel.description || <em className="text-zinc-500">no description</em>}
-                          {panel.dialogue && (
-                            <span className="block pl-4 italic text-zinc-400">
-                              “{panel.dialogue}”
-                            </span>
-                          )}
-                          {panel.dialogue_en && (
-                            <span className="block pl-4 italic text-zinc-500">
-                              EN: “{panel.dialogue_en}”
-                            </span>
-                          )}
-                        </li>
-                      ))}
+          {project.chapters.map((chapter, ci) => {
+            const chapterCollapsed = collapse.isCollapsed(`c${chapter.id}`);
+            const last = chapter.scenes.length - 1;
+            return (
+              <li key={chapter.id} className="space-y-3 rounded-xl border border-zinc-800 p-4">
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => collapse.toggle(`c${chapter.id}`)}
+                    aria-expanded={!chapterCollapsed}
+                    className="mr-auto text-left font-medium"
+                  >
+                    <span aria-hidden className="inline-block w-4 text-zinc-500">
+                      {chapterCollapsed ? '▸' : '▾'}
+                    </span>
+                    <span className="text-zinc-500">Ch {ci + 1} · </span>
+                    {chapter.title}
+                    {chapterCollapsed && (
+                      <span className="text-sm font-normal text-zinc-500">
+                        {' '}
+                        · {chapter.scenes.length} scene{chapter.scenes.length === 1 ? '' : 's'}
+                      </span>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={chapterTask.isPending}
+                    onClick={() => chapterTask.mutate({ chapterId: chapter.id, kind: 'review' })}
+                    className="rounded border border-zinc-700 px-2 py-1 text-xs disabled:opacity-40"
+                  >
+                    Review
+                  </button>
+                  <button
+                    type="button"
+                    disabled={chapterTask.isPending}
+                    onClick={() => chapterTask.mutate({ chapterId: chapter.id, kind: 'translate' })}
+                    className="rounded border border-zinc-700 px-2 py-1 text-xs disabled:opacity-40"
+                  >
+                    Translate to English
+                  </button>
+                </div>
+                {!chapterCollapsed && (
+                  <>
+                    <ol className="space-y-3 border-l border-zinc-800 pl-3">
+                      {chapter.scenes.map((scene, si) => {
+                        const prev = project.chapters[ci - 1];
+                        const next = project.chapters[ci + 1];
+                        return renderScene(scene, `Scene ${si + 1}`, {
+                          up:
+                            si > 0
+                              ? { chapterId: chapter.id, position: si - 1 }
+                              : prev
+                                ? { chapterId: prev.id, position: null }
+                                : null,
+                          down:
+                            si < last
+                              ? { chapterId: chapter.id, position: si + 1 }
+                              : next
+                                ? { chapterId: next.id, position: 0 }
+                                : null,
+                        });
+                      })}
                     </ol>
                     <AddForm
-                      label={`New panel in ${scene.title}`}
-                      placeholder="Describe a panel"
-                      onAdd={(description) =>
-                        addPanel.mutateAsync({ sceneId: scene.id, description })
-                      }
+                      label={`New scene in ${chapter.title}`}
+                      placeholder="New scene title"
+                      onAdd={(title) => addScene.mutateAsync({ chapterId: chapter.id, title })}
                     />
-                  </li>
-                ))}
-              </ol>
-              <AddForm
-                label={`New scene in ${chapter.title}`}
-                placeholder="New scene title"
-                onAdd={(title) => addScene.mutateAsync({ chapterId: chapter.id, title })}
-              />
-            </li>
-          ))}
+                  </>
+                )}
+              </li>
+            );
+          })}
         </ol>
         <AddForm
           label="New chapter title"
           placeholder="New chapter title"
           onAdd={addChapter.mutateAsync}
         />
+
+        <div className="space-y-3 rounded-xl border border-dashed border-zinc-700 p-4">
+          <button
+            type="button"
+            onClick={() => collapse.toggle('unsorted')}
+            aria-expanded={!collapse.isCollapsed('unsorted')}
+            className="text-left font-medium"
+          >
+            <span aria-hidden className="inline-block w-4 text-zinc-500">
+              {collapse.isCollapsed('unsorted') ? '▸' : '▾'}
+            </span>
+            Unsorted
+            <span className="text-sm font-normal text-zinc-500">
+              {' '}
+              · {project.unsorted.length} scene{project.unsorted.length === 1 ? '' : 's'}
+            </span>
+          </button>
+          {!collapse.isCollapsed('unsorted') && (
+            <>
+              <p className="text-xs text-zinc-500">
+                Scenes you want to keep but haven&rsquo;t placed yet. They stay out of the export,
+                reviews and storyboard order until you move them into a part.
+              </p>
+              <ol className="space-y-3 border-l border-zinc-800 pl-3">
+                {project.unsorted.map((scene, si) =>
+                  renderScene(scene, 'Unsorted', {
+                    up: si > 0 ? { chapterId: null, position: si - 1 } : null,
+                    down:
+                      si < project.unsorted.length - 1
+                        ? { chapterId: null, position: si + 1 }
+                        : null,
+                  }),
+                )}
+              </ol>
+              <AddForm
+                label="New scene in Unsorted"
+                placeholder="New scene title"
+                onAdd={addUnsortedScene.mutateAsync}
+              />
+            </>
+          )}
+        </div>
       </section>
 
       {chapterTask.isError && <p className="text-sm text-red-400">{chapterTask.error.message}</p>}

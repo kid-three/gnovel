@@ -135,6 +135,13 @@ Last updated: 2026-12-01, end of build step 6.
 ## Data model additions since step 2
 
 - `model_choices` (mode → chosen model; stale choices fall back to the default).
+- **Unsorted bin (Dec 2026):** `chapters.is_unsorted` marks one hidden chapter per project
+  (partial unique index; created lazily by `services.outline.unsorted_chapter`, position -1).
+  `Project.chapters` filters it out via its primaryjoin, so every reading-order walk (export,
+  brainstorm outline, review, `previous_approved`) skips it without extra code; the outline API
+  returns its scenes as `unsorted`. Moves go through `services.outline.move_scene`, which
+  renumbers both chapters (positions 0..n). Proposal op `move_scene` (after_scene_id / at_start)
+  and `add_scene` with no chapter_id (lands in Unsorted). The bin cannot be renamed or deleted.
 - `session_messages.language` (en/es/"") and `.channel` (text/voice).
 - `image_versions`: status, error, kind (new/edit/continue), instruction, source_version_id,
   aspect_ratio, model, seed, cost_usd. Files live in `media_dir`

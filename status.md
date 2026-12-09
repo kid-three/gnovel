@@ -17,6 +17,16 @@ path as translation. The live testing cost about **$0.33** in total.
 
 ## Done since your last check-in
 
+- **Reordering the outline (9 Dec, branch `outline-reorder`):** every scene has ↑ ↓ (they
+  cross into the previous or next part at the edges) and **Move…** (pick a part, then "At the
+  start", "After …" or "At the end"). Parts and scenes collapse; **Titles only**, **Collapse
+  all** and **Expand all** at the top; the app remembers what you left open. New **Unsorted**
+  bin at the bottom for scenes not placed yet: they stay out of the export, reviews and
+  "match previous panel" until you move them into a part (their panels still show in the
+  Studio, labelled U). Brainstorm can now propose moves ("move La promesa after La caravana")
+  and park new or existing scenes in Unsorted; you accept or reject as usual.
+  Drag and drop is not built yet.
+
 - **Storyboard frames now come from OpenRouter (9 Dec):** Flux timed out from the Hetzner
   server, so images now use an OpenRouter image model (default Gemini Nano Banana 3, about
   $0.04 a frame; switch on the Models page, "Image"). Frames are rough pencil storyboard

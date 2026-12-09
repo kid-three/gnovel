@@ -35,6 +35,16 @@ const panel = (id: number, position: number, description: string, dialogue = '')
 
 const outline = {
   ...project,
+  unsorted: [
+    {
+      id: 25,
+      chapter_id: 99,
+      position: 0,
+      title: 'La promesa en el mercado de Sonora',
+      summary: 'Not placed yet.',
+      panels: [],
+    },
+  ],
   chapters: [
     {
       id: 10,

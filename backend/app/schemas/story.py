@@ -98,7 +98,7 @@ class ChapterOutline(ChapterRead):
 class ProjectOutline(ProjectRead):
     chapters: list[ChapterOutline]
     # Scenes in the Unsorted bin: kept, but not part of the story's order yet.
-    unsorted: list[SceneOutline] = []
+    unsorted: list[SceneOutline]
 
 
 class SceneMove(BaseModel):

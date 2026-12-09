@@ -24,7 +24,7 @@ type PanelEntry = {
 };
 
 function flattenPanels(outline: ProjectOutline | undefined): PanelEntry[] {
-  return (outline?.chapters ?? []).flatMap((chapter, ci) =>
+  const story = (outline?.chapters ?? []).flatMap((chapter, ci) =>
     chapter.scenes.flatMap((scene, si) =>
       scene.panels.map((panel, pi) => ({
         id: panel.id,
@@ -34,6 +34,16 @@ function flattenPanels(outline: ProjectOutline | undefined): PanelEntry[] {
       })),
     ),
   );
+  // Unsorted scenes come last, labelled U (they have no place in the story yet).
+  const unsorted = (outline?.unsorted ?? []).flatMap((scene, si) =>
+    scene.panels.map((panel, pi) => ({
+      id: panel.id,
+      label: `U.${si + 1}.${pi + 1}`,
+      description: panel.description,
+      dialogue: panel.dialogue,
+    })),
+  );
+  return [...story, ...unsorted];
 }
 
 export function StudioPage() {

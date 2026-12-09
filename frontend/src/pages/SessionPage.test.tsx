@@ -10,6 +10,7 @@ const outline = {
   logline: '',
   created_at: '2026-11-29T00:00:00Z',
   updated_at: '2026-11-29T00:00:00Z',
+  unsorted: [],
   chapters: [{ id: 10, project_id: 3, position: 0, title: 'Arrival', summary: '', scenes: [] }],
 };
 

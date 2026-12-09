@@ -20,6 +20,12 @@ export function outlineNames(outline: ProjectOutline | undefined): Names {
       });
     });
   });
+  outline?.unsorted.forEach((scene) => {
+    names.scenes.set(scene.id, `“${scene.title}”`);
+    scene.panels.forEach((panel, pi) => {
+      names.panels.set(panel.id, `panel ${pi + 1} of “${scene.title}” (Unsorted)`);
+    });
+  });
   return names;
 }
 
@@ -29,7 +35,8 @@ function plural(count: number, word: string) {
 
 /** One readable line per operation. */
 export function describeOperation(op: Operation, names: Names = outlineNames(undefined)): string {
-  const chapter = (id: number) => names.chapters.get(id) ?? `chapter #${id}`;
+  const chapter = (id: number | null | undefined) =>
+    id == null ? 'Unsorted' : (names.chapters.get(id) ?? `chapter #${id}`);
   const scene = (id: number) => names.scenes.get(id) ?? `scene #${id}`;
   const panel = (id: number) => names.panels.get(id) ?? `panel #${id}`;
   const changed = (fields: Record<string, unknown>) =>
@@ -53,6 +60,15 @@ export function describeOperation(op: Operation, names: Names = outlineNames(und
     }
     case 'update_scene':
       return `Scene ${scene(op.scene_id)}: ${changed({ title: op.title, summary: op.summary })}`;
+    case 'move_scene': {
+      const where =
+        op.after_scene_id != null
+          ? `after ${scene(op.after_scene_id)} in ${chapter(op.chapter_id)}`
+          : `to the ${op.at_start ? 'start' : 'end'} of ${chapter(op.chapter_id)}`;
+      return op.chapter_id == null && op.after_scene_id == null
+        ? `Move scene ${scene(op.scene_id)} to Unsorted`
+        : `Move scene ${scene(op.scene_id)} ${where}`;
+    }
     case 'add_panel':
       return `Add panel to ${scene(op.scene_id)}: ${op.description || op.dialogue || '(empty)'}`;
     case 'update_panel':

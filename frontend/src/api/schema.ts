@@ -168,6 +168,47 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/projects/{project_id}/unsorted/scenes': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Create Unsorted Scene
+     * @description Park a scene in the Unsorted bin until it has a place in the story.
+     */
+    post: operations['create_unsorted_scene_api_projects__project_id__unsorted_scenes_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/scenes/{scene_id}/move': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Move Scene To
+     * @description Move a scene within its chapter, to another chapter, or to the Unsorted bin.
+     *     Returns the whole outline in its new order.
+     */
+    post: operations['move_scene_to_api_scenes__scene_id__move_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/scenes/{scene_id}': {
     parameters: {
       query?: never;
@@ -691,7 +732,7 @@ export interface components {
        */
       op: 'add_scene';
       /** Chapter Id */
-      chapter_id: number;
+      chapter_id?: number | null;
       /** Title */
       title: string;
       /**
@@ -1047,6 +1088,28 @@ export interface components {
       /** Model */
       model: string;
     };
+    /**
+     * MoveScene
+     * @description Move a scene within its chapter, to another chapter, or to the Unsorted bin.
+     */
+    MoveScene: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      op: 'move_scene';
+      /** Scene Id */
+      scene_id: number;
+      /** Chapter Id */
+      chapter_id?: number | null;
+      /** After Scene Id */
+      after_scene_id?: number | null;
+      /**
+       * At Start
+       * @default false
+       */
+      at_start?: boolean;
+    };
     /** NewPanel */
     NewPanel: {
       /**
@@ -1152,6 +1215,8 @@ export interface components {
       updated_at: string;
       /** Chapters */
       chapters: components['schemas']['ChapterOutline'][];
+      /** Unsorted */
+      unsorted: components['schemas']['SceneOutline'][];
     };
     /** ProjectRead */
     ProjectRead: {
@@ -1198,6 +1263,7 @@ export interface components {
         | components['schemas']['UpdateChapter']
         | components['schemas']['AddScene']
         | components['schemas']['UpdateScene']
+        | components['schemas']['MoveScene']
         | components['schemas']['AddPanel']
         | components['schemas']['UpdatePanel']
         | components['schemas']['UpsertCharacter']
@@ -1227,6 +1293,16 @@ export interface components {
        * @default
        */
       summary?: string;
+    };
+    /**
+     * SceneMove
+     * @description Where to put a scene. chapter_id null means the Unsorted bin.
+     */
+    SceneMove: {
+      /** Chapter Id */
+      chapter_id?: number | null;
+      /** Position */
+      position?: number | null;
     };
     /** SceneOutline */
     SceneOutline: {
@@ -2014,6 +2090,76 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['SceneRead'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  create_unsorted_scene_api_projects__project_id__unsorted_scenes_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SceneCreate'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SceneRead'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  move_scene_to_api_scenes__scene_id__move_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        scene_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SceneMove'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ProjectOutline'];
         };
       };
       /** @description Validation Error */
