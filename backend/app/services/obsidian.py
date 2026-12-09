@@ -18,19 +18,21 @@ Layout, inside <vault dir>/<project folder>/:
 """
 
 import asyncio
+import hashlib
 import logging
 import re
 import unicodedata
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.config import Settings
-from app.models import Chapter, Project, Scene, StoryBible
+from app.models import Chapter, ObsidianImport, Project, Scene, StoryBible
 from app.services.outline import unsorted_scenes
 
 logger = logging.getLogger(__name__)
@@ -219,6 +221,28 @@ def render_notes(
     return notes
 
 
+def author_part(content: str) -> str:
+    """What the author wrote: below the marker (without the "My notes" heading), or the
+    whole note when it has no marker (a note the author made)."""
+    if MARKER in content:
+        mine = content.split(MARKER, 1)[1].strip()
+        if mine.startswith(MY_NOTES.strip()):
+            mine = mine[len(MY_NOTES.strip()) :]
+        return mine.strip()
+    return content.strip()
+
+
+def content_hash(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def import_line(imported_at: datetime, changed: bool) -> str:
+    line = f"_Your notes below were imported into the app on {imported_at:%-d %b %Y}._"
+    if changed:
+        line += " _You have changed them since: import them again in the app to bring that in._"
+    return line
+
+
 def merge(generated: str, existing: str | None) -> str:
     """The app's part, the marker, then whatever the author wrote below it."""
     if existing is None:
@@ -271,10 +295,20 @@ async def sync_project(session: AsyncSession, settings: Settings, project_id: in
             new_folders = True
     if new_folders:
         await asyncio.sleep(FOLDER_SETTLE_SECONDS)
+    imports = {
+        i.path: i
+        for i in await session.scalars(
+            select(ObsidianImport).where(ObsidianImport.project_id == project_id)
+        )
+    }
     written: list[str] = []
     for rel, generated in sorted(notes.items()):
         path = root / rel
         existing = path.read_text(encoding="utf-8") if path.exists() else None
+        imported = imports.get(f"{folder}/{rel}")
+        if imported is not None and existing is not None:
+            changed = content_hash(author_part(existing)) != imported.content_hash
+            generated = f"{generated.rstrip()}\n\n{import_line(imported.imported_at, changed)}\n"
         content = merge(generated, existing)
         if content != existing:
             path.write_text(content, encoding="utf-8")
@@ -299,3 +333,104 @@ async def sync_all(session: AsyncSession, settings: Settings) -> None:
         except (ObsidianError, OSError) as exc:
             await session.rollback()
             logger.warning("Obsidian sync of project %s failed: %s", project_id, exc)
+
+
+@dataclass
+class VaultNote:
+    path: str  # Relative to the vault folder, e.g. "Huitzil - Battlefield/World.md".
+    kind: str  # "my_notes" (below the marker of an app note) or "note" (the author's own).
+    text: str
+    hash: str
+    status: str  # "new", "imported" or "changed" (since it was imported)
+    imported_at: datetime | None
+
+
+def _read_vault(vault: Path) -> list[tuple[PurePosixPath, str]]:
+    """Every Markdown note in the vault folder (hidden folders skipped), with its text."""
+    found = []
+    for path in sorted(vault.rglob("*.md")):
+        rel = PurePosixPath(path.relative_to(vault).as_posix())
+        if not any(part.startswith(".") for part in rel.parts):
+            found.append((rel, path.read_text(encoding="utf-8", errors="replace")))
+    return found
+
+
+async def list_notes(session: AsyncSession, settings: Settings, project_id: int) -> list[VaultNote]:
+    """Notes the author can import: the My notes part of this project's notes, and their own
+    notes anywhere in the vault folder outside the folders of the app's projects."""
+    if not settings.obsidian_vault_dir:
+        raise ObsidianError("Obsidian export is not set up on the server (OBSIDIAN_VAULT_DIR)")
+    project = await session.get(Project, project_id)
+    if project is None:
+        raise ObsidianError(f"Project {project_id} not found")
+    if not project.obsidian_folder:
+        raise ObsidianError("Choose a vault folder for this project first")
+    own = safe_name(project.obsidian_folder)
+    others = {
+        safe_name(f)
+        for f in await session.scalars(
+            select(Project.obsidian_folder).where(
+                Project.obsidian_folder.is_not(None), Project.id != project_id
+            )
+        )
+        if f
+    }
+    imports = {
+        i.path: i
+        for i in await session.scalars(
+            select(ObsidianImport).where(ObsidianImport.project_id == project_id)
+        )
+    }
+    notes: list[VaultNote] = []
+    for rel, content in await asyncio.to_thread(_read_vault, Path(settings.obsidian_vault_dir)):
+        top = rel.parts[0] if len(rel.parts) > 1 else ""
+        if top in others:
+            continue
+        in_project = bool(own) and top == own
+        text = author_part(content) if in_project else content.strip()
+        if not text:
+            continue
+        digest = content_hash(text)
+        imported = imports.get(rel.as_posix())
+        status = (
+            "new"
+            if imported is None
+            else ("imported" if imported.content_hash == digest else "changed")
+        )
+        notes.append(
+            VaultNote(
+                path=rel.as_posix(),
+                kind="my_notes" if in_project and MARKER in content else "note",
+                text=text,
+                hash=digest,
+                status=status,
+                imported_at=imported.imported_at if imported else None,
+            )
+        )
+    return notes
+
+
+async def record_imports(
+    session: AsyncSession, project_id: int, notes: list[VaultNote], session_log_id: int
+) -> None:
+    """Remember what was imported (the caller commits)."""
+    now = datetime.now(UTC)
+    for note in notes:
+        await session.execute(
+            pg_insert(ObsidianImport)
+            .values(
+                project_id=project_id,
+                path=note.path,
+                content_hash=note.hash,
+                imported_at=now,
+                session_log_id=session_log_id,
+            )
+            .on_conflict_do_update(
+                index_elements=[ObsidianImport.project_id, ObsidianImport.path],
+                set_={
+                    "content_hash": note.hash,
+                    "imported_at": now,
+                    "session_log_id": session_log_id,
+                },
+            )
+        )

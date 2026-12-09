@@ -14,6 +14,19 @@ class ObsidianSettings(BaseModel):
     folder: str | None = Field(default=None, max_length=120)
 
 
+class VaultNoteRead(BaseModel):
+    path: str
+    kind: str  # "my_notes" | "note"
+    status: str  # "new" | "imported" | "changed"
+    imported_at: datetime | None
+    characters: int
+    preview: str  # The first words.
+
+
+class ObsidianImportRequest(BaseModel):
+    paths: list[str] = Field(min_length=1)
+
+
 class ObsidianSyncResult(BaseModel):
     written: list[str]
     unchanged: int

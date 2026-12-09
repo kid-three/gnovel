@@ -24,7 +24,7 @@ from app.services.openrouter import OpenRouterClient, OpenRouterError
 
 logger = logging.getLogger(__name__)
 
-TaskKind = Literal["review", "import", "translate"]
+TaskKind = Literal["review", "import", "translate", "obsidian"]
 IMPORT_CHAR_BUDGET = 400_000  # The author's writing sent for an import (~100k tokens).
 
 COMMON = """\
@@ -56,6 +56,20 @@ Do not invent plot the writing does not contain; where something is missing, say
 a summary as "[TODO: ...]". Skip what is already in the outline or the story bible. In \
 "reply", summarise what you found and list open questions."""
 
+OBSIDIAN = """\
+The author wrote these notes in their Obsidian vault: research, ideas, and instructions \
+to you. Bring them into the project:
+- Do what the notes ask (for example "integrate these into the novel", "tie X to Y"), as \
+proposals, as far as the story so far allows. Creative liberties the author allows are \
+yours to take, but say what you chose.
+- Research and lore become story bible changes: upsert_character, upsert_location, \
+add_world_rule. Keep the author's facts; summarise rather than copy long passages.
+- Where a note says something is undecided or "to be expanded", record only what is \
+decided and ask about the rest in "reply". Do not invent plot.
+- Skip what is already in the outline or the story bible.
+In "reply", summarise what you took from each note, what you proposed, and your \
+questions."""
+
 TRANSLATE = """\
 Translate the dialogue of every panel in the chapter into English for the English \
 edition. Write natural, idiomatic English that keeps each character's voice, register \
@@ -85,6 +99,16 @@ async def _task_messages(
     document_ids: list[int] | None,
 ) -> tuple[str, str]:
     """System prompt and user message for the task."""
+    if kind == "obsidian":
+        # The notes are the session's first message, so the author sees what was sent.
+        request = await session.scalar(
+            select(SessionMessage.content)
+            .where(SessionMessage.session_log_id == log.id, SessionMessage.role == "user")
+            .order_by(SessionMessage.id)
+        )
+        story = await build_story_context(session, log.project_id, notes_budget=0)
+        return f"{COMMON}\n\n{OBSIDIAN}\n\n{REPLY_FORMAT}\n{story}", request or ""
+
     if kind == "import":
         story = await build_story_context(session, log.project_id, notes_budget=0)
         query = select(ContextDocument).where(ContextDocument.project_id == log.project_id)
@@ -137,7 +161,11 @@ async def run(
             session,
             mode="deep_reasoning",
             messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
-            task={"review": "chapter_review", "import": "import_notes"}.get(kind, "translation"),
+            task={
+                "review": "chapter_review",
+                "import": "import_notes",
+                "obsidian": "obsidian_import",
+            }.get(kind, "translation"),
             project_id=log.project_id,
             session_log_id=log.id,
             response_format=response_format(),

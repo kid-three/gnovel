@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 import pytest
@@ -7,7 +8,9 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.core.config import Settings, get_settings
 from app.main import app
 from app.services import obsidian
-from app.services.obsidian import MARKER, safe_name, sync_all
+from app.services.obsidian import MARKER, author_part, safe_name, sync_all
+from tests.conftest import FakeOpenRouter
+from tests.test_step6 import FakeQueue, queue, run_job  # noqa: F401
 
 BASE = "Graphic Novel/Huitzil - Battlefield"
 
@@ -191,3 +194,119 @@ async def test_worker_sync_all_writes_only_projects_with_a_folder(
         await sync_all(session, Settings(_env_file=None, obsidian_vault_dir=str(vault)))
     assert [p.name for p in vault.iterdir()] == ["Huitzil"]  # noqa: ASYNC240
     assert (vault / "Huitzil/Outline.md").exists()
+
+
+# --- Import from Obsidian -------------------------------------------------------------
+
+
+def _write(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+
+async def _synced(client: AsyncClient, vault: Path) -> tuple[int, Path]:
+    pid = await _story(client)
+    await client.put(f"/api/projects/{pid}/obsidian", json={"folder": "Huitzil"})
+    await client.post(f"/api/projects/{pid}/obsidian/sync")
+    return pid, vault / "Huitzil"
+
+
+def test_author_part() -> None:
+    assert author_part(f"generated\n{MARKER}\n\n## My notes\n\nGods.\n") == "Gods."
+    assert author_part(f"generated\n{MARKER}\n\n## My notes\n\n") == ""
+    assert author_part("# My own note\n\nOnyxium.\n") == "# My own note\n\nOnyxium."
+
+
+async def test_notes_lists_my_notes_and_the_authors_own(client: AsyncClient, vault: Path) -> None:
+    pid, folder = await _synced(client, vault)
+    hub = folder / "huitzil battlefield.md"
+    hub.write_text(hub.read_text() + "The four Tezcatlipocas.\n", encoding="utf-8")
+    _write(vault / "Onyxum.md", "Crystals that overload.")
+    _write(vault / "Empty.md", "  \n")
+    _write(vault / ".obsidian/workspace.md", "hidden")
+    _write(vault / "Other/Outline.md", f"x\n{MARKER}\n\n## My notes\n\nNot ours.")
+    other = (await client.post("/api/projects", json={"title": "Other"})).json()["id"]
+    await client.put(f"/api/projects/{other}/obsidian", json={"folder": "Other"})
+
+    notes = (await client.get(f"/api/projects/{pid}/obsidian/notes")).json()
+    assert [(n["path"], n["kind"], n["status"]) for n in notes] == [
+        ("Huitzil/huitzil battlefield.md", "my_notes", "new"),
+        ("Onyxum.md", "note", "new"),
+    ]
+    assert notes[0]["preview"] == "The four Tezcatlipocas."
+
+
+async def test_notes_need_a_folder(client: AsyncClient, vault: Path) -> None:
+    pid = await _story(client)
+    assert (await client.get(f"/api/projects/{pid}/obsidian/notes")).status_code == 409
+
+
+async def test_import_sends_notes_to_the_deep_model_and_marks_them(
+    client: AsyncClient,
+    vault: Path,
+    queue: FakeQueue,  # noqa: F811
+    fake_openrouter: FakeOpenRouter,
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    pid, folder = await _synced(client, vault)
+    hub = folder / "huitzil battlefield.md"
+    hub.write_text(
+        hub.read_text() + "Tezcat can be tied to the origin of onyxium.\n", encoding="utf-8"
+    )
+    _write(vault / "Onyxum.md", "Crystals that overload.")
+
+    missing = await client.post(f"/api/projects/{pid}/obsidian/import", json={"paths": ["Nope.md"]})
+    assert missing.status_code == 409
+
+    paths = ["Huitzil/huitzil battlefield.md", "Onyxum.md"]
+    response = await client.post(f"/api/projects/{pid}/obsidian/import", json={"paths": paths})
+    assert response.status_code == 202
+    log = response.json()
+    assert log["channel"] == "obsidian"
+    assert log["title"] == "Obsidian: huitzil battlefield, Onyxum"
+    assert queue.jobs == [("run_deep_task", (log["id"], "obsidian"))]
+
+    notes = (await client.get(f"/api/projects/{pid}/obsidian/notes")).json()
+    assert {n["status"] for n in notes} == {"imported"}
+
+    fake_openrouter.reply(
+        json.dumps(
+            {
+                "reply": "Should Tezcat create onyxium, or only find it?",
+                "proposals": [
+                    {
+                        "summary": "Add Tezcatlipoca",
+                        "operations": [
+                            {
+                                "op": "upsert_character",
+                                "name": "Tezcatlipoca",
+                                "description": "Smoking mirror; tied to onyxium",
+                            }
+                        ],
+                    }
+                ],
+            }
+        )
+    )
+    await run_job(session_factory, fake_openrouter, queue.jobs[0])
+    sent = fake_openrouter.requests[0]
+    assert sent["model"] == "test/deep"
+    user = sent["messages"][-1]["content"]
+    assert "## Huitzil/huitzil battlefield.md (my notes)" in user
+    assert "Tezcat can be tied to the origin of onyxium." in user
+    assert "## Onyxum.md\nCrystals that overload." in user
+    detail = (await client.get(f"/api/sessions/{log['id']}")).json()
+    assert detail["proposals"][0]["summary"] == "Add Tezcatlipoca"
+
+    # The next sync says the notes were imported; an edit afterwards shows as changed.
+    await client.post(f"/api/projects/{pid}/obsidian/sync")
+    text = hub.read_text()
+    assert "imported into the app on" in text.split(MARKER)[0]
+    assert text.endswith("Tezcat can be tied to the origin of onyxium.\n")
+    assert (vault / "Onyxum.md").read_text() == "Crystals that overload."  # Not ours to edit.
+
+    hub.write_text(text + "Xipe Totec too.\n", encoding="utf-8")
+    notes = (await client.get(f"/api/projects/{pid}/obsidian/notes")).json()
+    assert [n["status"] for n in notes] == ["changed", "imported"]
+    await client.post(f"/api/projects/{pid}/obsidian/sync")
+    assert "changed them since" in hub.read_text().split(MARKER)[0]
