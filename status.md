@@ -26,8 +26,9 @@ path as translation. The live testing cost about **$0.33** in total.
 - **Obsidian export, app side (9 Dec, live):** Outline page → **Obsidian**: the story as
   linked notes (outline with who/where per scene, characters, places, world, a hub note) in
   a vault folder, updated within a minute of changes; your **My notes** part of each note is
-  never touched. Waiting on you: the bridge setup in `deploy/obsidian/README.md` (backup,
-  test copy, secrets), then I can help check it.
+  never touched. **Connected to your vault (9 Dec):** the notes are in
+  `Graphic Novel/Huitzil - Battlefield/`. Next Obsidian step: importing your edits and your
+  own notes back into the app as proposals.
 
 - **Reordering the outline (9 Dec, branch `outline-reorder`):** every scene has ↑ ↓ (they
   cross into the previous or next part at the edges) and **Move…** (pick a part, then "At the
