@@ -8,10 +8,12 @@ import type { Page, Request } from '@playwright/test';
 
 export const REPLY =
   'Here is a review of chapter one. The opening at the harbor works: Ximena arriving at night ' +
-  'sets the mood fast, and the fog lets you hide the city until the reveal. Two things to look ' +
-  'at. First, the market scene repeats what the harbor already told us; you could cut it or ' +
-  'move the argument with her brother into it. Second, the last page ends on dialogue. A silent ' +
-  'wide panel of the storm rolling in would land harder and set up chapter two.';
+  'sets the mood fast, and the fog lets you hide the city until the reveal.\n\n' +
+  'Two things to look at:\n\n' +
+  '- **The market scene** repeats what the harbor already told us; cut it or move the ' +
+  'argument with her brother into it.\n' +
+  '- **The last page** ends on dialogue. A silent wide panel of the storm would land harder.\n\n' +
+  'Questions:\n1. How old is José?\n2. Who builds the weapons?';
 
 const at = '2026-11-29T00:00:00Z';
 

@@ -53,7 +53,8 @@ outline below. Only propose what the author wants; most turns need no proposal.
 """
 
 REPLY_FORMAT = """\
-Answer with a single JSON object and nothing else:
+Answer with a single JSON object and nothing else: no text before or after it, even though \
+your earlier replies appear below as plain text:
 {"reply": "<what you say to the author>", "language": "en", \
 "proposals": [{"summary": "...", "operations": [...]}]}
 
@@ -183,20 +184,43 @@ async def build_messages(
     return messages
 
 
-_FENCE = re.compile(r"^```(?:json)?\s*(.*?)\s*```$", re.DOTALL)
+_FENCED = re.compile(r"```(?:json)?\s*(.*?)\s*```", re.DOTALL)
+
+
+def _find_reply_json(text: str) -> tuple[dict[str, Any], str] | None:
+    """The model's JSON object and any prose written before it, wherever the JSON sits:
+    the whole answer, a ```json block, or an object after some text (models sometimes
+    answer in prose first and then repeat it as JSON)."""
+    try:
+        data = json.loads(text)
+        return (data, "") if isinstance(data, dict) else None
+    except json.JSONDecodeError:
+        pass
+    for match in _FENCED.finditer(text):
+        try:
+            data = json.loads(match.group(1))
+        except json.JSONDecodeError:
+            continue
+        if isinstance(data, dict):
+            return data, text[: match.start()].strip()
+    decoder = json.JSONDecoder()
+    for match in re.finditer(r"\{", text):
+        try:
+            data, _ = decoder.raw_decode(text, match.start())
+        except json.JSONDecodeError:
+            continue
+        if isinstance(data, dict) and ("reply" in data or "proposals" in data):
+            return data, text[: match.start()].strip()
+    return None
 
 
 def parse_reply(content: str) -> BrainstormReply:
     """Read the model's JSON. Bad proposals are dropped; non-JSON becomes a plain reply."""
     text = content.strip()
-    if match := _FENCE.match(text):
-        text = match.group(1)
-    try:
-        data = json.loads(text)
-    except json.JSONDecodeError:
-        return BrainstormReply(reply=content.strip())
-    if not isinstance(data, dict):
-        return BrainstormReply(reply=content.strip())
+    found = _find_reply_json(text)
+    if found is None:
+        return BrainstormReply(reply=text)
+    data, prose = found
 
     proposals: list[ProposalDraft] = []
     for raw in data.get("proposals") or []:
@@ -207,7 +231,7 @@ def parse_reply(content: str) -> BrainstormReply:
     reply = data.get("reply")
     language = data.get("language")
     return BrainstormReply(
-        reply=reply if isinstance(reply, str) else "",
+        reply=reply if isinstance(reply, str) and reply.strip() else prose,
         language=language if language in ("en", "es") else None,
         proposals=proposals,
     )

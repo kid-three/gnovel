@@ -48,6 +48,17 @@ for (const { name, path, ready } of PAGES) {
   });
 }
 
+test('assistant replies are formatted: lists and bold, no raw Markdown marks', async ({ page }) => {
+  await mockApi(page);
+  await page.goto('/projects/3/session');
+  const message = page.getByRole('listitem').filter({ hasText: 'Here is a review' });
+  const reply = message.locator(':scope > div').first(); // The bubble, not the proposals below.
+  await expect(reply.locator('strong', { hasText: 'The market scene' })).toBeVisible();
+  await expect(reply.locator('ul > li')).toHaveCount(2);
+  await expect(reply.locator('ol > li')).toHaveCount(2);
+  await expect(reply).not.toContainText('**');
+});
+
 test('form fields: readable, and big enough text that iPhone does not zoom in', async ({
   page,
 }) => {

@@ -135,6 +135,24 @@ describe('SessionPage', () => {
     expect(screen.getByLabelText('Message')).toBeInTheDocument();
   });
 
+  it('formats assistant replies as Markdown, but never as HTML', async () => {
+    mockFetch({
+      ...routes,
+      'GET /api/sessions/7': {
+        ...detail,
+        messages: [
+          detail.messages[0],
+          { ...detail.messages[1], content: '**Bold** idea:\n\n- one\n- two\n\n<b>raw</b>' },
+        ],
+      },
+    });
+    renderApp('/projects/3/session');
+    const bold = await screen.findByText('Bold');
+    expect(bold.tagName).toBe('STRONG');
+    expect(screen.getByText('one').tagName).toBe('LI');
+    expect(screen.queryByText('raw')?.tagName).not.toBe('B');
+  });
+
   it('reads an assistant message aloud, part by part', async () => {
     const play = vi.fn().mockResolvedValue(undefined);
     vi.stubGlobal(

@@ -10,6 +10,7 @@ import {
 import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { api, unwrap, type TurnResult } from '../api/client';
+import { Markdown } from '../components/Markdown';
 import { ProposalCard } from '../components/ProposalCard';
 import { SpeechOverlay } from '../components/SpeechOverlay';
 import { Toast } from '../components/Toast';
@@ -269,33 +270,35 @@ export function SessionPage() {
             key={message.id}
             className={message.role === 'user' ? 'flex justify-end' : 'space-y-2'}
           >
-            <p
-              className={`whitespace-pre-wrap rounded-2xl px-4 py-2 text-sm ${
-                message.role === 'user'
-                  ? 'max-w-[85%] bg-amber-500/15 text-zinc-100'
-                  : 'bg-zinc-800/60 text-zinc-200'
-              }`}
-            >
-              {message.content}
-            </p>
+            {message.role === 'user' ? (
+              <p className="max-w-[85%] whitespace-pre-wrap rounded-2xl bg-amber-500/15 px-4 py-2 text-sm text-zinc-100">
+                {message.content}
+              </p>
+            ) : (
+              <div className="rounded-2xl bg-zinc-800/60 px-4 py-2 text-sm text-zinc-200">
+                <Markdown text={message.content} />
+              </div>
+            )}
             {message.role === 'assistant' &&
               (voice.speech?.messageId === message.id ? (
                 <button
                   type="button"
                   onClick={voice.stopSpeech}
                   aria-label="Stop reading"
-                  className="-mx-2 -my-3 px-2 py-3 text-xs text-amber-400 hover:text-amber-300"
+                  className="inline-flex h-9 items-center gap-2 rounded-full border border-amber-500/60 bg-amber-500/10 px-3.5 text-sm text-amber-300 hover:bg-amber-500/20"
                 >
-                  ◼ Stop
+                  <StopIcon />
+                  Stop
                 </button>
               ) : (
                 <button
                   type="button"
                   onClick={() => void voice.speak(message.id)}
                   aria-label="Read aloud"
-                  className="-mx-2 -my-3 px-2 py-3 text-xs text-zinc-500 hover:text-zinc-300"
+                  className="inline-flex h-9 items-center gap-2 rounded-full border border-zinc-700 bg-zinc-800 px-3.5 text-sm text-zinc-200 hover:border-zinc-500 hover:bg-zinc-700"
                 >
-                  🔊 Listen
+                  <SpeakerIcon />
+                  Listen
                 </button>
               ))}
             {proposalsByMessage.get(message.id)?.map((proposal) => (
@@ -377,5 +380,28 @@ export function SessionPage() {
       />
       <Toast message={toast.message} />
     </div>
+  );
+}
+
+function SpeakerIcon() {
+  return (
+    <svg viewBox="0 0 20 20" aria-hidden className="h-4 w-4 fill-current">
+      <path d="M9.4 3.2a.75.75 0 0 1 1.1.66v12.28a.75.75 0 0 1-1.1.66L5.3 14H3a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h2.3z" />
+      <path
+        d="M13.5 7a4 4 0 0 1 0 6M15.7 4.8a7 7 0 0 1 0 10.4"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+function StopIcon() {
+  return (
+    <svg viewBox="0 0 20 20" aria-hidden className="h-3.5 w-3.5 fill-current">
+      <rect x="4" y="4" width="12" height="12" rx="2" />
+    </svg>
   );
 }
