@@ -250,11 +250,14 @@ async def test_speech_without_key_is_503(
 # --- WebSocket ----------------------------------------------------------------------
 
 
-def _talk(session_id: int, script: list[str | bytes]) -> list[dict[str, Any]]:
+def _talk(
+    session_id: int, script: list[str | bytes], path: str | None = None
+) -> list[dict[str, Any]]:
     """Run a voice socket in a thread: send each item; collect server messages until a
     final turn/empty/error message arrives after the script is sent."""
     received: list[dict[str, Any]] = []
-    with TestClient(app) as tc, tc.websocket_connect(f"/ws/sessions/{session_id}/voice") as ws:
+    url = path or f"/ws/sessions/{session_id}/voice"
+    with TestClient(app) as tc, tc.websocket_connect(url) as ws:
         for item in script:
             if isinstance(item, bytes):
                 ws.send_bytes(item)
@@ -382,6 +385,35 @@ async def test_dictate_listens_through_pauses_and_returns_text_without_a_turn(
         stored = list(await session.scalars(select(SessionMessage)))
     assert [(r.service, r.mode) for r in records] == [("deepgram", "stt")]
     assert stored == []
+
+
+async def test_project_dictation_socket_needs_no_session(
+    client: AsyncClient,
+    fake_openrouter: FakeOpenRouter,
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    pid, _ = await make_session(client)
+    live = FakeLive(
+        on_audio=[results("Que Toño diga órale", final=True, lang="es")],
+        on_close=[{"type": "Metadata", "duration": 3.0}],
+    )
+    app.dependency_overrides[get_deepgram] = lambda: deepgram_client(live)
+    script: list[str | bytes] = [
+        json.dumps({"type": "start", "mode": "dictate"}),
+        b"\x00" * 320,
+        '{"type":"stop"}',
+    ]
+    messages = await asyncio.to_thread(_talk, 0, script, f"/ws/projects/{pid}/dictate")
+    assert messages[-1] == {"type": "dictation", "text": "Que Toño diga órale", "language": "es"}
+    async with session_factory() as session:
+        records = list(await session.scalars(select(UsageRecord)))
+    assert [(r.service, r.project_id, r.session_log_id) for r in records] == [
+        ("deepgram", pid, None)
+    ]
+    assert fake_openrouter.requests == []
+
+    missing = await asyncio.to_thread(_talk, 0, script[:1], "/ws/projects/999/dictate")
+    assert missing == [{"type": "error", "message": "Project 999 not found"}]
 
 
 async def test_dictated_message_tells_the_model_names_may_be_misheard(

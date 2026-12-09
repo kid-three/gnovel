@@ -1,4 +1,5 @@
 from datetime import datetime
+from decimal import Decimal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -75,6 +76,21 @@ class PanelUpdate(BaseModel):
     description: str | None = None
     dialogue: str | None = None
     dialogue_en: str | None = None
+
+
+class PanelEditRequest(BaseModel):
+    instruction: str = Field(min_length=1, max_length=4000)
+    dictated: bool = False
+    # An earlier suggestion to refine; without it the saved panel is edited.
+    draft: PanelCreate | None = None
+
+
+class PanelSuggestion(BaseModel):
+    description: str
+    dialogue: str
+    dialogue_en: str
+    note: str
+    cost_usd: Decimal
 
 
 class PanelRead(ORMModel):

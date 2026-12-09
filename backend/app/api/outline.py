@@ -2,14 +2,16 @@
 
 from fastapi import APIRouter, HTTPException, status
 
-from app.api.deps import SessionDep, get_or_404
+from app.api.deps import OpenRouterDep, SessionDep, get_or_404
 from app.models import Chapter, Panel, Project, Scene
 from app.schemas.story import (
     ChapterCreate,
     ChapterRead,
     ChapterUpdate,
     PanelCreate,
+    PanelEditRequest,
     PanelRead,
+    PanelSuggestion,
     PanelUpdate,
     ProjectOutline,
     SceneCreate,
@@ -17,6 +19,8 @@ from app.schemas.story import (
     SceneRead,
     SceneUpdate,
 )
+from app.services import panel_edit
+from app.services.openrouter import OpenRouterError, OpenRouterNotConfigured
 from app.services.outline import (
     MoveError,
     load_outline,
@@ -148,6 +152,33 @@ async def update_panel(panel_id: int, data: PanelUpdate, session: SessionDep) ->
         setattr(panel, field, value)
     await session.commit()
     return panel
+
+
+@router.post("/panels/{panel_id}/suggest", response_model=PanelSuggestion)
+async def suggest_panel_edit(
+    panel_id: int, data: PanelEditRequest, session: SessionDep, openrouter: OpenRouterDep
+) -> PanelSuggestion:
+    """The panel rewritten as the author asks (live chat model). Nothing is saved: the author
+    saves the result, possibly tweaked, with PATCH /panels/{id}."""
+    await get_or_404(session, Panel, panel_id)
+    draft = panel_edit.Draft(**data.draft.model_dump()) if data.draft else None
+    try:
+        result = await panel_edit.suggest(
+            session, openrouter, panel_id, data.instruction, dictated=data.dictated, draft=draft
+        )
+    except OpenRouterNotConfigured as exc:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(exc)) from exc
+    except (OpenRouterError, panel_edit.PanelEditError) as exc:
+        await session.commit()  # Keep the UsageRecord of a call that cost money.
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(exc)) from exc
+    await session.commit()
+    return PanelSuggestion(
+        description=result.description,
+        dialogue=result.dialogue,
+        dialogue_en=result.dialogue_en,
+        note=result.note,
+        cost_usd=result.cost_usd,
+    )
 
 
 @router.delete("/panels/{panel_id}", status_code=status.HTTP_204_NO_CONTENT)

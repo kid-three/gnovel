@@ -17,6 +17,8 @@ WebSocket /ws/sessions/{session_id}/voice, one utterance at a time:
 In hands-free mode Deepgram's UtteranceEnd (1.5 s of silence) also closes the utterance.
 Dictate mode (the mic in the message box) listens until stop, however long the pauses, and
 returns the text for the author to edit and send; it never starts a turn.
+WebSocket /ws/projects/{project_id}/dictate speaks the same protocol for dictation outside a
+session (the panel editor); every start is a dictation.
 The client reads a message aloud in parts: GET /api/messages/{id}/speech/parts says how many,
 then POST /api/messages/{id}/speech?part=N returns each as MP3. The first part is short, so
 playback starts while the rest is made.
@@ -35,7 +37,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import OpenRouterDep, SessionDep, get_or_404
-from app.models import SessionLog, SessionMessage, StoryBible
+from app.models import Project, SessionLog, SessionMessage, StoryBible
 from app.services import brainstorm
 from app.services.deepgram import (
     DeepgramClient,
@@ -126,6 +128,70 @@ async def _relay_utterance(
     return builder.result()
 
 
+async def _listen(
+    websocket: WebSocket,
+    session: AsyncSession,
+    deepgram: DeepgramClient,
+    *,
+    project_id: int,
+    session_log_id: int | None,
+    hands_free: bool,
+) -> Transcript | None:
+    """One utterance: relay it to Deepgram and record the listening cost. None (and the
+    client told why) when Deepgram failed or nothing was heard."""
+    keyterms = await story_keyterms(session, project_id)
+    try:
+        async with deepgram.live(keyterms=keyterms, hands_free=hands_free) as dg:
+            await websocket.send_json({"type": "listening"})
+            transcript = await _relay_utterance(websocket, dg, hands_free=hands_free)
+    except DeepgramError as exc:
+        await websocket.send_json({"type": "error", "message": str(exc)})
+        return None
+    if transcript.audio_seconds:
+        await deepgram.record_listen(
+            session, transcript, project_id=project_id, session_log_id=session_log_id
+        )
+        await session.commit()
+    if not transcript.text:
+        await websocket.send_json({"type": "empty"})
+        return None
+    return transcript
+
+
+@router.websocket("/ws/projects/{project_id}/dictate")
+async def dictate(
+    websocket: WebSocket, project_id: int, session: SessionDep, deepgram: DeepgramDep
+) -> None:
+    """Dictation outside a session (e.g. editing a panel): the same messages as dictate mode
+    on the session socket; every start is a dictation."""
+    await websocket.accept()
+    if await session.get(Project, project_id) is None:
+        await websocket.send_json({"type": "error", "message": f"Project {project_id} not found"})
+        await websocket.close(code=4404)
+        return
+    try:
+        while True:
+            message = await websocket.receive()
+            if message["type"] == "websocket.disconnect":
+                return
+            if parse_message(message.get("text") or "").get("type") != "start":
+                continue
+            transcript = await _listen(
+                websocket,
+                session,
+                deepgram,
+                project_id=project_id,
+                session_log_id=None,
+                hands_free=False,
+            )
+            if transcript is not None:
+                await websocket.send_json(
+                    {"type": "dictation", "text": transcript.text, "language": transcript.language}
+                )
+    except WebSocketDisconnect:
+        return
+
+
 @router.websocket("/ws/sessions/{session_id}/voice")
 async def voice_session(
     websocket: WebSocket,
@@ -155,22 +221,15 @@ async def voice_session(
 
             dictate = command.get("mode") == "dictate"
             hands_free = bool(command.get("hands_free")) and not dictate
-            keyterms = await story_keyterms(session, log.project_id)
-            try:
-                async with deepgram.live(keyterms=keyterms, hands_free=hands_free) as dg:
-                    await websocket.send_json({"type": "listening"})
-                    transcript = await _relay_utterance(websocket, dg, hands_free=hands_free)
-            except DeepgramError as exc:
-                await error(str(exc))
-                continue
-
-            if transcript.audio_seconds:
-                await deepgram.record_listen(
-                    session, transcript, project_id=log.project_id, session_log_id=log.id
-                )
-                await session.commit()
-            if not transcript.text:
-                await websocket.send_json({"type": "empty"})
+            transcript = await _listen(
+                websocket,
+                session,
+                deepgram,
+                project_id=log.project_id,
+                session_log_id=log.id,
+                hands_free=hands_free,
+            )
+            if transcript is None:
                 continue
             if dictate:
                 await websocket.send_json(
