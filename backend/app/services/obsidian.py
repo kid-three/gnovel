@@ -19,6 +19,7 @@ Layout, inside <vault dir>/<project folder>/:
 
 import logging
 import re
+import unicodedata
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -56,8 +57,23 @@ def _heading(text: str) -> str:
     return re.sub(r"\s+", " ", _BAD_HEADING.sub(" ", text)).strip()
 
 
+def _fold(text: str) -> str:
+    """Lower case without accents, so "Teotihuacán" matches "Teotihuacan"."""
+    decomposed = unicodedata.normalize("NFKD", text.casefold())
+    return "".join(c for c in decomposed if not unicodedata.combining(c))
+
+
+def _search_terms(name: str) -> list[str]:
+    """The full name, plus any quoted nickname: Bonifacio 'El Chulo' Echeverría → El Chulo."""
+    nicknames = re.findall(r"['\"“‘]([^'\"”’]{3,})['\"”’]", name)
+    return [_fold(term) for term in [name, *nicknames] if term.strip()]
+
+
 def _mentions(name: str, text: str) -> bool:
-    return bool(name) and re.search(rf"\b{re.escape(name)}\b", text, re.IGNORECASE) is not None
+    folded = _fold(text)
+    return any(
+        re.search(rf"\b{re.escape(term)}\b", folded) is not None for term in _search_terms(name)
+    )
 
 
 def _yaml(value: str) -> str:
@@ -147,11 +163,13 @@ def render_notes(
 
     notes: dict[str, str] = {}
 
-    outline = [*frontmatter("outline"), f"# {project.title}: outline", ""]
+    outline = [*frontmatter("outline"), "# Outline", ""]
     if project.logline:
         outline += [f"> {project.logline}", ""]
     for ci, chapter, scenes in parts:
-        outline += [f"## {_heading(f'Part {ci}: {chapter.title}')}", ""]
+        # Titles like "Part 1 …" already carry their number.
+        title = chapter.title if re.search(r"\d", chapter.title) else f"Part {ci}: {chapter.title}"
+        outline += [f"## {_heading(title)}", ""]
         if chapter.summary:
             outline += [chapter.summary, ""]
         for item in scenes:
@@ -180,7 +198,7 @@ def render_notes(
             body += ["## Appears in", *appears_in(name, attr), ""]
             notes[f"{files[name]}.md"] = "\n".join(body)
 
-    world = [*frontmatter("world"), f"# {project.title}: world", "", "## World rules", ""]
+    world = [*frontmatter("world"), "# World", "", "## World rules", ""]
     rules = bible.world_rules if bible else []
     world += [f"- {rule}" for rule in rules] if rules else ["_None yet._"]
     world += ["", "## Style notes (for the artist)", ""]

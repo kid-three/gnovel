@@ -30,8 +30,12 @@ async def _story(client: AsyncClient) -> int:
             "characters": [
                 {"name": "Ximena", "description": "25, red lucha mask"},
                 {"name": "Toño", "description": "old taxi driver"},
+                {"name": "Bonifacio 'El Chulo' Echeverría", "description": "narco boss"},
             ],
-            "locations": [{"name": "Tepito", "description": "market"}],
+            "locations": [
+                {"name": "Tepito", "description": "market"},
+                {"name": "Teotihuacán", "description": "pyramids"},
+            ],
             "world_rules": ["No guns in Tepito"],
             "style_notes": "Inked noir",
         },
@@ -40,7 +44,10 @@ async def _story(client: AsyncClient) -> int:
     scene = (
         await client.post(
             f"/api/chapters/{chapter['id']}/scenes",
-            json={"title": "La caravana", "summary": "Ximena crosses Tepito"},
+            json={
+                "title": "La caravana",
+                "summary": "Ximena crosses Tepito; el chulo watches. Far off, Teotihuacan.",
+            },
         )
     ).json()
     await client.post(
@@ -69,9 +76,11 @@ async def test_sync_writes_linked_notes(client: AsyncClient, vault: Path) -> Non
 
     result = (await client.post(f"/api/projects/{pid}/obsidian/sync")).json()
     assert sorted(result["written"]) == [
+        "Characters/Bonifacio 'El Chulo' Echeverría.md",
         "Characters/Toño.md",
         "Characters/Ximena.md",
         "Outline.md",
+        "Places/Teotihuacán.md",
         "Places/Tepito.md",
         "World.md",
         "huitzil battlefield.md",
@@ -81,13 +90,15 @@ async def test_sync_writes_linked_notes(client: AsyncClient, vault: Path) -> Non
     root = vault / "Huitzil - Battlefield"
     outline = (root / "Outline.md").read_text()
     assert outline.startswith('---\ngnovel: outline\nproject: "huitzil: battlefield"\n---')
-    assert "## Part 1: Uno" in outline
+    assert "## Part 1: Uno" in outline and "# Outline\n" in outline
     assert "### 1.1 La caravana" in outline
     # Who and where, found by name in the scene and its panels, with full vault paths.
     assert f"**Who:** [[{BASE}/Characters/Ximena|Ximena]], [[{BASE}/Characters/Toño|Toño]]" in (
         outline
     )
-    assert f"**Where:** [[{BASE}/Places/Tepito|Tepito]]" in outline
+    # A quoted nickname and an unaccented spelling count as mentions.
+    assert f"[[{BASE}/Characters/Bonifacio 'El Chulo' Echeverría|" in outline
+    assert f"**Where:** [[{BASE}/Places/Tepito|Tepito]], [[{BASE}/Places/Teotihuacán|" in outline
     assert "1. Wide street — “¡Corre, Toño!”" in outline
     assert "## Unsorted" in outline and "### U.1 La promesa" in outline
     assert outline.endswith(f"{MARKER}\n## My notes\n")
@@ -109,7 +120,7 @@ async def test_my_notes_survive_and_unchanged_files_are_not_rewritten(
     note.write_text(note.read_text() + "She hates the rain.\n")
 
     again = (await client.post(f"/api/projects/{pid}/obsidian/sync")).json()
-    assert again["written"] == [] and again["unchanged"] == 6
+    assert again["written"] == [] and again["unchanged"] == 8
 
     bible = (await client.get(f"/api/projects/{pid}/story-bible")).json()
     bible["characters"][0]["description"] = "26, red lucha mask"
