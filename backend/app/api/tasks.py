@@ -48,7 +48,9 @@ async def _chapter_task(
     await _require_deep_model(session, openrouter)
     earlier = await session.scalar(
         select(func.count()).where(
-            Chapter.project_id == chapter.project_id, Chapter.position < chapter.position
+            Chapter.project_id == chapter.project_id,
+            Chapter.position < chapter.position,
+            Chapter.is_unsorted.is_(False),
         )
     )
     ordinal = (earlier or 0) + 1

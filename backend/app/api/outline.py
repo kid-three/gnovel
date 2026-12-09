@@ -1,6 +1,6 @@
 """Chapters, scenes and panels. New items are appended at the end of their parent."""
 
-from fastapi import APIRouter, status
+from fastapi import APIRouter, HTTPException, status
 
 from app.api.deps import SessionDep, get_or_404
 from app.models import Chapter, Panel, Project, Scene
@@ -11,11 +11,19 @@ from app.schemas.story import (
     PanelCreate,
     PanelRead,
     PanelUpdate,
+    ProjectOutline,
     SceneCreate,
+    SceneMove,
     SceneRead,
     SceneUpdate,
 )
-from app.services.outline import next_position
+from app.services.outline import (
+    MoveError,
+    load_outline,
+    move_scene,
+    next_position,
+    unsorted_chapter,
+)
 
 router = APIRouter(prefix="/api", tags=["outline"])
 
@@ -35,9 +43,15 @@ async def create_chapter(project_id: int, data: ChapterCreate, session: SessionD
     return chapter
 
 
+def _not_unsorted(chapter: Chapter) -> None:
+    if chapter.is_unsorted:
+        raise HTTPException(status.HTTP_409_CONFLICT, "The Unsorted bin cannot be changed")
+
+
 @router.patch("/chapters/{chapter_id}", response_model=ChapterRead)
 async def update_chapter(chapter_id: int, data: ChapterUpdate, session: SessionDep) -> Chapter:
     chapter = await get_or_404(session, Chapter, chapter_id)
+    _not_unsorted(chapter)
     for field, value in data.model_dump(exclude_unset=True).items():
         setattr(chapter, field, value)
     await session.commit()
@@ -46,7 +60,9 @@ async def update_chapter(chapter_id: int, data: ChapterUpdate, session: SessionD
 
 @router.delete("/chapters/{chapter_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_chapter(chapter_id: int, session: SessionDep) -> None:
-    await session.delete(await get_or_404(session, Chapter, chapter_id))
+    chapter = await get_or_404(session, Chapter, chapter_id)
+    _not_unsorted(chapter)
+    await session.delete(chapter)
     await session.commit()
 
 
@@ -61,6 +77,40 @@ async def create_scene(chapter_id: int, data: SceneCreate, session: SessionDep) 
     session.add(scene)
     await session.commit()
     return scene
+
+
+@router.post(
+    "/projects/{project_id}/unsorted/scenes",
+    response_model=SceneRead,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_unsorted_scene(project_id: int, data: SceneCreate, session: SessionDep) -> Scene:
+    """Park a scene in the Unsorted bin until it has a place in the story."""
+    await get_or_404(session, Project, project_id)
+    chapter = await unsorted_chapter(session, project_id)
+    position = await next_position(session, Scene.position, Scene.chapter_id, chapter.id)
+    scene = Scene(chapter_id=chapter.id, position=position, **data.model_dump())
+    session.add(scene)
+    await session.commit()
+    return scene
+
+
+@router.post("/scenes/{scene_id}/move", response_model=ProjectOutline)
+async def move_scene_to(scene_id: int, data: SceneMove, session: SessionDep) -> ProjectOutline:
+    """Move a scene within its chapter, to another chapter, or to the Unsorted bin.
+    Returns the whole outline in its new order."""
+    scene = await get_or_404(session, Scene, scene_id)
+    source = await get_or_404(session, Chapter, scene.chapter_id)
+    if data.chapter_id is None:
+        target = await unsorted_chapter(session, source.project_id)
+    else:
+        target = await get_or_404(session, Chapter, data.chapter_id)
+    try:
+        await move_scene(session, scene, target, data.position)
+    except MoveError as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
+    await session.commit()
+    return await load_outline(session, source.project_id)
 
 
 @router.patch("/scenes/{scene_id}", response_model=SceneRead)

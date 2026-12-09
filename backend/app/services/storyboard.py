@@ -170,6 +170,8 @@ async def previous_approved(session: AsyncSession, panel: Panel) -> ImageVersion
     )
     assert project is not None
     order = [p.id for c in project.chapters for s in c.scenes for p in s.panels]
+    if panel.id not in order:  # An Unsorted scene has no place in the story yet.
+        return None
     earlier = order[: order.index(panel.id)]
     if not earlier:
         return None

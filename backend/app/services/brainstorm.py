@@ -24,6 +24,7 @@ from app.models import (
 from app.schemas.proposals import BrainstormReply, ProposalDraft, ProposalRead
 from app.schemas.sessions import MessageRead, TurnResult
 from app.services.openrouter import ChatMessage, ChatResult, OpenRouterClient
+from app.services.outline import unsorted_scenes
 
 logger = logging.getLogger(__name__)
 
@@ -62,8 +63,12 @@ Operation types ("op" field):
 - update_project: title?, logline?
 - add_chapter: title, summary, scenes? [{title, summary, panels? [{description, dialogue}]}]
 - update_chapter: chapter_id, title?, summary?
-- add_scene: chapter_id, title, summary, panels? [{description, dialogue}]
+- add_scene: chapter_id, title, summary, panels? [{description, dialogue}] (chapter_id null: \
+put it in Unsorted, for a scene whose place in the story is not decided yet)
 - update_scene: scene_id, title?, summary?
+- move_scene: scene_id, chapter_id, after_scene_id? (place it right after that scene of the \
+target chapter), at_start? (true: first in the chapter; neither: last). chapter_id null moves \
+it to Unsorted. To reorder within a chapter, give the same chapter_id.
 - add_panel: scene_id, description, dialogue, dialogue_en?
 - update_panel: panel_id, description?, dialogue?, dialogue_en? (dialogue_en: English \
 translation of the dialogue for the English edition)
@@ -126,6 +131,18 @@ async def build_story_context(
                 if panel.dialogue_en:
                     text += f" | English: {panel.dialogue_en}"
                 lines.append(f"    Panel {pi} [panel_id={panel.id}]: {text}")
+    unsorted = await unsorted_scenes(session, project_id)
+    if unsorted:
+        lines.append("Unsorted (scenes not placed in the story yet) [chapter_id=null]")
+        for scene in unsorted:
+            lines.append(f"  [scene_id={scene.id}]: {scene.title}")
+            if scene.summary:
+                lines.append(f"    Summary: {scene.summary}")
+            for pi, panel in enumerate(scene.panels, 1):
+                lines.append(
+                    f"    Panel {pi} [panel_id={panel.id}]: "
+                    f"{panel.description or '(no description)'}"
+                )
 
     lines.append("\n# Story bible")
     if bible is None or not (

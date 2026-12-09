@@ -1,7 +1,17 @@
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import ForeignKey, Index, Integer, Numeric, String, Text, UniqueConstraint, text
+from sqlalchemy import (
+    Boolean,
+    ForeignKey,
+    Index,
+    Integer,
+    Numeric,
+    String,
+    Text,
+    UniqueConstraint,
+    text,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -15,8 +25,10 @@ class Project(TimestampMixin, Base):
     title: Mapped[str] = mapped_column(String(200))
     logline: Mapped[str] = mapped_column(Text, default="", server_default="")
 
+    # The story's chapters in reading order. The Unsorted bin (a hidden chapter holding
+    # scenes not placed yet) is left out, so exports, reviews and "previous panel" skip it.
     chapters: Mapped[list["Chapter"]] = relationship(
-        back_populates="project",
+        primaryjoin="and_(Project.id == Chapter.project_id, Chapter.is_unsorted.is_(False))",
         cascade="all, delete-orphan",
         passive_deletes=True,
         order_by="Chapter.position",
@@ -28,6 +40,14 @@ class Project(TimestampMixin, Base):
 
 class Chapter(TimestampMixin, Base):
     __tablename__ = "chapters"
+    __table_args__ = (
+        Index(
+            "uq_chapters_one_unsorted_per_project",
+            "project_id",
+            unique=True,
+            postgresql_where=text("is_unsorted"),
+        ),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     project_id: Mapped[int] = mapped_column(
@@ -36,8 +56,9 @@ class Chapter(TimestampMixin, Base):
     position: Mapped[int] = mapped_column(Integer)
     title: Mapped[str] = mapped_column(String(200))
     summary: Mapped[str] = mapped_column(Text, default="", server_default="")
+    # One per project at most, created when first needed (services.outline.unsorted_chapter).
+    is_unsorted: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
 
-    project: Mapped[Project] = relationship(back_populates="chapters")
     scenes: Mapped[list["Scene"]] = relationship(
         back_populates="chapter",
         cascade="all, delete-orphan",

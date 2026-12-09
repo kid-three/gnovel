@@ -97,6 +97,16 @@ class ChapterOutline(ChapterRead):
 
 class ProjectOutline(ProjectRead):
     chapters: list[ChapterOutline]
+    # Scenes in the Unsorted bin: kept, but not part of the story's order yet.
+    unsorted: list[SceneOutline] = []
+
+
+class SceneMove(BaseModel):
+    """Where to put a scene. chapter_id null means the Unsorted bin."""
+
+    chapter_id: int | None = None
+    # 0 puts it first; null (or past the end) puts it last.
+    position: int | None = Field(default=None, ge=0)
 
 
 # --- Story bible ---

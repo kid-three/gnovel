@@ -12,6 +12,7 @@ from app.schemas.proposals import (
     AddPanel,
     AddScene,
     AddWorldRule,
+    MoveScene,
     NewPanel,
     NewScene,
     Operation,
@@ -23,7 +24,7 @@ from app.schemas.proposals import (
     UpsertCharacter,
     UpsertLocation,
 )
-from app.services.outline import next_position
+from app.services.outline import move_scene, next_position, unsorted_chapter
 
 operations_adapter: TypeAdapter[list[Operation]] = TypeAdapter(list[Operation])
 
@@ -70,8 +71,27 @@ class _Applier:
             case UpdateChapter():
                 _set_fields(await self._chapter(op.chapter_id), op, ("title", "summary"))
             case AddScene():
-                await self._chapter(op.chapter_id)
-                await self._add_scene(op.chapter_id, op)
+                chapter = await self._target_chapter(op.chapter_id)
+                await self._add_scene(chapter.id, op)
+            case MoveScene():
+                scene = await self._scene(op.scene_id)
+                chapter = await self._target_chapter(op.chapter_id)
+                index: int | None = 0 if op.at_start else None
+                if op.after_scene_id is not None:
+                    after = await self._scene(op.after_scene_id)
+                    if after.chapter_id != chapter.id:
+                        raise ProposalConflict(
+                            f"Scene {op.after_scene_id} is not in the chapter to move to"
+                        )
+                    siblings = list(
+                        await self.session.scalars(
+                            select(Scene.id)
+                            .where(Scene.chapter_id == chapter.id, Scene.id != scene.id)
+                            .order_by(Scene.position, Scene.id)
+                        )
+                    )
+                    index = siblings.index(after.id) + 1
+                await move_scene(self.session, scene, chapter, index)
             case UpdateScene():
                 _set_fields(await self._scene(op.scene_id), op, ("title", "summary"))
             case AddPanel():
@@ -119,9 +139,15 @@ class _Applier:
 
     async def _chapter(self, chapter_id: int) -> Chapter:
         chapter = await self.session.get(Chapter, chapter_id)
-        if chapter is None or chapter.project_id != self.project_id:
+        if chapter is None or chapter.project_id != self.project_id or chapter.is_unsorted:
             raise ProposalConflict(f"Chapter {chapter_id} no longer exists in this project")
         return chapter
+
+    async def _target_chapter(self, chapter_id: int | None) -> Chapter:
+        """The named chapter, or the Unsorted bin when there is none."""
+        if chapter_id is None:
+            return await unsorted_chapter(self.session, self.project_id)
+        return await self._chapter(chapter_id)
 
     async def _scene(self, scene_id: int) -> Scene:
         scene = await self.session.scalar(

@@ -52,7 +52,7 @@ class UpdateChapter(_Op):
 
 class AddScene(_Op):
     op: Literal["add_scene"]
-    chapter_id: int
+    chapter_id: int | None = None  # None: the Unsorted bin.
     title: Title
     summary: str = ""
     panels: list[NewPanel] = []
@@ -63,6 +63,16 @@ class UpdateScene(_Op):
     scene_id: int
     title: Title | None = None
     summary: str | None = None
+
+
+class MoveScene(_Op):
+    """Move a scene within its chapter, to another chapter, or to the Unsorted bin."""
+
+    op: Literal["move_scene"]
+    scene_id: int
+    chapter_id: int | None = None  # None: the Unsorted bin.
+    after_scene_id: int | None = None  # Place it right after this scene of that chapter.
+    at_start: bool = False  # With no after_scene_id: first instead of last.
 
 
 class AddPanel(_Op):
@@ -111,6 +121,7 @@ Operation = Annotated[
     | UpdateChapter
     | AddScene
     | UpdateScene
+    | MoveScene
     | AddPanel
     | UpdatePanel
     | UpsertCharacter

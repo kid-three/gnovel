@@ -4,11 +4,10 @@ from typing import Literal
 from fastapi import APIRouter, status
 from fastapi.responses import FileResponse
 from sqlalchemy import select
-from sqlalchemy.orm import selectinload
 from starlette.background import BackgroundTask
 
 from app.api.deps import SessionDep, SettingsDep, get_or_404
-from app.models import Chapter, Project, Scene, StoryBible
+from app.models import Project, StoryBible
 from app.schemas.story import (
     ProjectCreate,
     ProjectOutline,
@@ -18,6 +17,7 @@ from app.schemas.story import (
     StoryBibleWrite,
 )
 from app.services.export import build_export
+from app.services.outline import load_outline
 
 router = APIRouter(prefix="/api/projects", tags=["projects"])
 
@@ -60,18 +60,9 @@ async def delete_project(project_id: int, session: SessionDep) -> None:
 
 
 @router.get("/{project_id}/outline", response_model=ProjectOutline)
-async def get_outline(project_id: int, session: SessionDep) -> Project:
+async def get_outline(project_id: int, session: SessionDep) -> ProjectOutline:
     await get_or_404(session, Project, project_id)
-    project = await session.scalar(
-        select(Project)
-        .where(Project.id == project_id)
-        .options(
-            selectinload(Project.chapters).selectinload(Chapter.scenes).selectinload(Scene.panels)
-        )
-        .execution_options(populate_existing=True)
-    )
-    assert project is not None
-    return project
+    return await load_outline(session, project_id)
 
 
 async def _get_bible(session: SessionDep, project_id: int) -> StoryBible:
