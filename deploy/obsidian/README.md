@@ -8,6 +8,7 @@ Tailscale. Obsidian then shows them under `Graphic Novel/<project folder>/`.
 The app only writes above the marker line in each note; `## My notes` below it is yours.
 
 You do the steps that touch secrets or the vault database (Claude does not read them).
+Done 9 Dec 2026: steps 1–4, against the test copy.
 Steps 1 and 2 run on **kserv**, the rest on **Hetzner** (`ssh kbweb`, `cd ~/apps/gnovel`).
 
 ## 1. Back up the vault database (kserv)
@@ -25,17 +26,32 @@ ls -lh ~/backups/couchdb/
 
 ## 2. Make a test copy to try the bridge on first (kserv)
 
+CouchDB 3.5 refuses bare database names in `_replicate` (`local_endpoints_not_supported`):
+give both ends as URLs with the admin login.
+
 ```sh
-docker exec couchdb sh -c 'curl -s -u "$COUCHDB_USER:$COUCHDB_PASSWORD" \
-  -H "Content-Type: application/json" -X POST http://localhost:5984/_replicate \
-  -d "{\"source\":\"obsidian\",\"target\":\"obsidian_gnovel_test\",\"create_target\":true}"'
+docker exec couchdb sh -c 'A="{\"basic\":{\"username\":\"$COUCHDB_USER\",\"password\":\"$COUCHDB_PASSWORD\"}}";
+  curl -s -u "$COUCHDB_USER:$COUCHDB_PASSWORD" -H "Content-Type: application/json" \
+  -X POST http://localhost:5984/_replicate -d "{
+    \"source\": {\"url\": \"http://localhost:5984/obsidian\", \"auth\": $A},
+    \"target\": {\"url\": \"http://localhost:5984/obsidian_gnovel_test\", \"auth\": $A},
+    \"create_target\": true}"'
 ```
 
-The vault user in the bridge config must be able to read and write the copy. If it is not
-an admin, add it as a member of `obsidian_gnovel_test` (Fauxton → the database →
-Permissions), as it is for `obsidian`.
+**Then copy the E2EE salt by hand.** `_replicate` does not copy `_local` documents, and
+LiveSync keeps its encryption parameters in `_local/obsidian_livesync_sync_parameters`.
+Without it the bridge fails with `OperationError: Decryption failed`. Copy that document
+from `obsidian` to `obsidian_gnovel_test` (GET it, drop `_rev`, PUT it). The real `obsidian`
+database already has it, so step 5 does not need this.
 
-## 3. Bridge config (Hetzner)
+## 3. A CouchDB user for the bridge, and its config
+
+The bridge does **not** use the admin account or kserv's bridge login. It has its own
+non-admin CouchDB user, `gnovel-bridge` (password kept root-only on kserv in
+`/root/backup-secrets/couchdb-gnovel-bridge-password`), made a member of
+`obsidian_gnovel_test` only. It gets 403 on `obsidian` until step 5.
+
+On Hetzner:
 
 ```sh
 cp deploy/obsidian/dat/config.example.json deploy/obsidian/dat/config.json
@@ -43,9 +59,13 @@ chmod 600 deploy/obsidian/dat/config.json
 nano deploy/obsidian/dat/config.json
 ```
 
-Copy `username`, `password`, `passphrase`, `obfuscatePassphrase` and `idDerivationKey` from
-the couchdb peer in kserv's `/opt/stacks/livesync-bridge/dat/config.json`. Set
-`"database": "obsidian_gnovel_test"` for now. `config.json` is in `.gitignore`.
+- `username`: `gnovel-bridge`, `password`: its password (above).
+- `database`: `obsidian_gnovel_test` for now.
+- `passphrase`, `obfuscatePassphrase`, `idDerivationKey`, `pathNormalizationVersion`: copy
+  from the couchdb peer in kserv's `/opt/stacks/livesync-bridge/dat/config.json` (the vault's
+  encryption settings; leave that bridge itself alone, it is devhub's).
+
+`config.json` is in `.gitignore`.
 
 ## 4. Turn it on (Hetzner)
 
@@ -63,18 +83,20 @@ already in the vault's `Graphic Novel/` folder arriving in `./vault/`.
 
 ## 5. Switch to the real vault (Hetzner)
 
-When the test looks right:
+First, on kserv, add `gnovel-bridge` as a member of the real database: in `obsidian`'s
+`_security`, add `"names": ["gnovel-bridge"]` under `members`, keeping the `_admin` roles.
+Then:
 
 ```sh
 docker compose --profile obsidian stop obsidian-bridge
-nano deploy/obsidian/dat/config.json            # "database": the real one (e.g. obsidian)
+nano deploy/obsidian/dat/config.json            # "database": "obsidian"
 docker compose --profile obsidian rm -f obsidian-bridge
 docker volume rm gnovel_obsidian_bridge_state   # forget the test database's checkpoints
 docker compose --profile obsidian up -d obsidian-bridge
 ```
 
 Open Obsidian: `Graphic Novel/Huitzil - Battlefield/` should appear within a minute or two.
-Then delete the test copy on kserv (Fauxton, or `curl -X DELETE …/obsidian_gnovel_test`).
+Then delete `obsidian_gnovel_test` on kserv.
 
 ## Good to know
 
