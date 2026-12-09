@@ -1,12 +1,9 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 
-import { api, unwrap, type TurnResult } from '../api/client';
+import type { TurnResult } from '../api/client';
 import { pcmWorkletUrl } from './pcmWorklet';
+import { SILENCE, useSpeech } from './useSpeech';
 import { initialVoiceState, voiceReducer, type ServerMessage } from './voiceState';
-
-// A tiny silent MP3: playing it during a tap unlocks audio playback on iOS Safari.
-const SILENCE =
-  'data:audio/mpeg;base64,SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjU4Ljc2LjEwMAAAAAAAAAAAAAAA//tQxAADB8AhSmxhIIEVCSiJrDCQBTcu3UrAIwUdkRgQbFAZC1CQEwTJ9mjRvBA4UOLD8nKVOWfh+UlK3z/177OXrfOdKl7pyn3Xf//WreyTRUoAWgBgkOAGbZHBgG1OF6zM82DWbZaUmMBptgQhGjsyYqc9ae9XFz280948NMBWInljyzsNRFLPWdnZGWrddDsjK1unuSrVN9jJsK8KuQtQCtMBjCEtImISdNKJOopIpBFpNSMbIHCSRpRR5iakjTiyzLhchUUBwCgyKiweBv/7UsQbg8isVNoMPMjAAAA0gAAABEVFGmgqK////9bP/6XCykxBTUUzLjEwMKqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq';
 
 type Options = {
   /** The session to talk in; creates one when there is none yet. */
@@ -19,27 +16,6 @@ function socketUrl(sessionId: number) {
   return `${scheme}://${window.location.host}/ws/sessions/${sessionId}/voice`;
 }
 
-/** Fetch a message read aloud (MP3) and play it on the given element. */
-export async function playMessage(audio: HTMLAudioElement, messageId: number) {
-  const blob = unwrap(
-    await api.POST('/api/messages/{message_id}/speech', {
-      params: { path: { message_id: messageId } },
-      parseAs: 'blob',
-    }),
-  ) as unknown as Blob;
-  const url = URL.createObjectURL(blob);
-  audio.src = url;
-  try {
-    await audio.play();
-    await new Promise<void>((resolve) => {
-      audio.onended = () => resolve();
-      audio.onpause = () => resolve();
-    });
-  } finally {
-    URL.revokeObjectURL(url);
-  }
-}
-
 export function useVoice({ ensureSession, onTurn }: Options) {
   const [state, dispatch] = useReducer(voiceReducer, initialVoiceState);
   const [handsFree, setHandsFreeState] = useState(false);
@@ -49,6 +25,13 @@ export function useVoice({ ensureSession, onTurn }: Options) {
   const context = useRef<AudioContext | null>(null);
   const stream = useRef<MediaStream | null>(null);
   const audio = useRef<HTMLAudioElement | null>(null);
+  const {
+    speech,
+    play: playMessage,
+    pause: pauseSpeech,
+    resume: resumeSpeech,
+    stop: stopSpeech,
+  } = useSpeech(audio);
   const sending = useRef(false);
   const handsFreeRef = useRef(false);
   const speakRef = useRef(true);
@@ -59,11 +42,11 @@ export function useVoice({ ensureSession, onTurn }: Options) {
   const talk = useCallback(() => {
     const ws = socket.current;
     if (!ws || ws.readyState !== WebSocket.OPEN) return;
-    audio.current?.pause();
+    stopSpeech();
     dispatch({ type: 'status', status: 'starting' });
     ws.send(JSON.stringify({ type: 'start', hands_free: handsFreeRef.current }));
     sending.current = true;
-  }, []);
+  }, [stopSpeech]);
 
   const stopTalking = useCallback(() => {
     if (!sending.current) return;
@@ -79,9 +62,9 @@ export function useVoice({ ensureSession, onTurn }: Options) {
     stream.current = null;
     void context.current?.close();
     context.current = null;
-    audio.current?.pause();
+    stopSpeech();
     dispatch({ type: 'status', status: 'off' });
-  }, []);
+  }, [stopSpeech]);
 
   const handleMessage = useCallback(
     async (message: ServerMessage) => {
@@ -94,7 +77,7 @@ export function useVoice({ ensureSession, onTurn }: Options) {
       if (speakRef.current && audio.current) {
         dispatch({ type: 'status', status: 'speaking' });
         try {
-          await playMessage(audio.current, message.turn.assistant_message.id);
+          await playMessage(message.turn.assistant_message.id);
         } catch (error) {
           dispatch({ type: 'fail', error: `Could not play the reply: ${String(error)}` });
         }
@@ -102,7 +85,7 @@ export function useVoice({ ensureSession, onTurn }: Options) {
       }
       if (handsFreeRef.current && socket.current) talk();
     },
-    [talk],
+    [talk, playMessage],
   );
 
   /** Open the microphone and the socket. Call from a tap (browsers require a gesture). */
@@ -110,6 +93,7 @@ export function useVoice({ ensureSession, onTurn }: Options) {
     if (socket.current) return;
     dispatch({ type: 'status', status: 'connecting' });
     try {
+      stopSpeech();
       audio.current ??= new Audio();
       audio.current.src = SILENCE;
       void audio.current.play().catch(() => undefined);
@@ -157,7 +141,7 @@ export function useVoice({ ensureSession, onTurn }: Options) {
           : String(error instanceof Error ? error.message : error);
       dispatch({ type: 'fail', error: message });
     }
-  }, [ensureSession, handleMessage, close, talk]);
+  }, [ensureSession, handleMessage, close, talk, stopSpeech]);
 
   const setHandsFree = useCallback(
     (on: boolean) => {
@@ -170,14 +154,16 @@ export function useVoice({ ensureSession, onTurn }: Options) {
   );
 
   /** Read any message aloud (the speaker button). */
-  const speak = useCallback(async (messageId: number) => {
-    audio.current ??= new Audio();
-    try {
-      await playMessage(audio.current, messageId);
-    } catch (error) {
-      dispatch({ type: 'fail', error: `Could not play the message: ${String(error)}` });
-    }
-  }, []);
+  const speak = useCallback(
+    async (messageId: number) => {
+      try {
+        await playMessage(messageId);
+      } catch (error) {
+        dispatch({ type: 'fail', error: `Could not play the message: ${String(error)}` });
+      }
+    },
+    [playMessage],
+  );
 
   useEffect(() => close, [close]);
 
@@ -192,5 +178,9 @@ export function useVoice({ ensureSession, onTurn }: Options) {
     setHandsFree,
     setSpeakReplies,
     speak,
+    speech,
+    pauseSpeech,
+    resumeSpeech,
+    stopSpeech,
   };
 }

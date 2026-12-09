@@ -11,6 +11,7 @@ import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { api, unwrap, type TurnResult } from '../api/client';
 import { ProposalCard } from '../components/ProposalCard';
+import { SpeechOverlay } from '../components/SpeechOverlay';
 import { Toast } from '../components/Toast';
 import { formatCost, useToast } from '../toast';
 import { VoicePanel } from '../components/VoicePanel';
@@ -277,16 +278,26 @@ export function SessionPage() {
             >
               {message.content}
             </p>
-            {message.role === 'assistant' && (
-              <button
-                type="button"
-                onClick={() => void voice.speak(message.id)}
-                aria-label="Read aloud"
-                className="text-xs text-zinc-500 hover:text-zinc-300"
-              >
-                🔊 Listen
-              </button>
-            )}
+            {message.role === 'assistant' &&
+              (voice.speech?.messageId === message.id ? (
+                <button
+                  type="button"
+                  onClick={voice.stopSpeech}
+                  aria-label="Stop reading"
+                  className="text-xs text-amber-400 hover:text-amber-300"
+                >
+                  ◼ Stop
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => void voice.speak(message.id)}
+                  aria-label="Read aloud"
+                  className="text-xs text-zinc-500 hover:text-zinc-300"
+                >
+                  🔊 Listen
+                </button>
+              ))}
             {proposalsByMessage.get(message.id)?.map((proposal) => (
               <ProposalCard
                 key={proposal.id}
@@ -358,6 +369,12 @@ export function SessionPage() {
           </button>
         </form>
       )}
+      <SpeechOverlay
+        speech={voice.speech}
+        onPause={voice.pauseSpeech}
+        onResume={voice.resumeSpeech}
+        onStop={voice.stopSpeech}
+      />
       <Toast message={toast.message} />
     </div>
   );

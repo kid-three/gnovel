@@ -159,7 +159,52 @@ describe('SessionPage', () => {
     renderApp('/projects/3/session');
     await screen.findByText('A storm.');
     fireEvent.click(screen.getByRole('button', { name: 'Read aloud' }));
-    await waitFor(() => expect(play).toHaveBeenCalled());
-    expect(requests(fetchMock, 'POST', '/api/messages/2/speech')).toHaveLength(1);
+    // The overlay shows while it reads, with a way to stop.
+    await screen.findByRole('region', { name: 'Reading aloud' });
+    await waitFor(() =>
+      expect(requests(fetchMock, 'POST', '/api/messages/2/speech')).toHaveLength(1),
+    );
+    await waitFor(() => expect(play).toHaveBeenCalledTimes(2)); // unlock clip, then the message
+    // When it ends, the overlay goes away.
+    await waitFor(() =>
+      expect(screen.queryByRole('region', { name: 'Reading aloud' })).not.toBeInTheDocument(),
+    );
+  });
+
+  it('stops reading from the overlay', async () => {
+    const pause = vi.fn();
+    vi.stubGlobal(
+      'Audio',
+      class {
+        src = '';
+        ended = false;
+        onpause: (() => void) | null = null;
+        play() {
+          return Promise.resolve();
+        }
+        pause() {
+          pause();
+          this.onpause?.();
+        }
+      },
+    );
+    URL.createObjectURL = vi.fn(() => 'blob:speech');
+    URL.revokeObjectURL = vi.fn();
+    mockFetch({
+      ...routes,
+      'POST /api/messages/2/speech': () =>
+        new Response(new Blob(['mp3']), { headers: { 'Content-Type': 'audio/mpeg' } }),
+    });
+    renderApp('/projects/3/session');
+    await screen.findByText('A storm.');
+    fireEvent.click(screen.getByRole('button', { name: 'Read aloud' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Pause' }));
+    expect(pause).toHaveBeenCalled();
+    expect(await screen.findByRole('button', { name: 'Resume' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
+    await waitFor(() =>
+      expect(screen.queryByRole('region', { name: 'Reading aloud' })).not.toBeInTheDocument(),
+    );
+    expect(screen.getByRole('button', { name: 'Read aloud' })).toBeInTheDocument();
   });
 });
