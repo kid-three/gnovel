@@ -171,6 +171,7 @@ export function SessionPage() {
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: detailKey });
       queryClient.invalidateQueries({ queryKey: ['outline', projectId] });
+      queryClient.invalidateQueries({ queryKey: ['story-bible', projectId] });
     },
   });
 

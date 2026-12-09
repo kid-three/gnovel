@@ -6,6 +6,7 @@ import { mockApi } from './api';
 const PAGES = [
   { name: 'projects', path: '/', ready: 'Night Harbor' },
   { name: 'outline', path: '/projects/3', ready: 'El muelle de los contrabandistas' },
+  { name: 'bible', path: '/projects/3/bible', ready: 'Bonifacio “El Chulo” Echeverría' },
   { name: 'session', path: '/projects/3/session', ready: 'Here is a review of chapter one.' },
   { name: 'studio', path: '/projects/3/studio', ready: 'Wide shot: the harbor in fog' },
   { name: 'usage', path: '/usage', ready: '$1.23' },

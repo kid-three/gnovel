@@ -1,6 +1,7 @@
 import { Link, NavLink, Route, Routes, useLocation } from 'react-router-dom';
 
 import { BackendStatus } from './components/BackendStatus';
+import { BiblePage, BibleRedirect } from './pages/BiblePage';
 import { OutlinePage, OutlineRedirect } from './pages/OutlinePage';
 import { ModelsPage } from './pages/ModelsPage';
 import { Placeholder } from './pages/Placeholder';
@@ -21,6 +22,11 @@ const views = [
     description: 'Chapter, scene and panel tree.',
   },
   {
+    path: '/bible',
+    label: 'Bible',
+    description: 'Characters, places, world rules and style notes.',
+  },
+  {
     path: '/session',
     label: 'Session',
     description: 'Brainstorm your story by text (voice comes next).',
@@ -30,11 +36,6 @@ const views = [
     label: 'Studio',
     description: 'Storyboard panels, compare versions and approve.',
   },
-  {
-    path: '/usage',
-    label: 'Usage',
-    description: 'Usage and costs per service, model and task.',
-  },
 ] as const;
 
 export default function App() {
@@ -42,11 +43,13 @@ export default function App() {
   // Project pages live under /projects/:id but belong to the Outline and Session tabs.
   const projectTab = /^\/projects\/\d+\/session/.test(pathname)
     ? '/session'
-    : /^\/projects\/\d+\/studio/.test(pathname)
-      ? '/studio'
-      : pathname.startsWith('/projects/')
-        ? '/outline'
-        : null;
+    : /^\/projects\/\d+\/bible/.test(pathname)
+      ? '/bible'
+      : /^\/projects\/\d+\/studio/.test(pathname)
+        ? '/studio'
+        : pathname.startsWith('/projects/')
+          ? '/outline'
+          : null;
 
   return (
     <div className="flex min-h-dvh flex-col">
@@ -54,6 +57,9 @@ export default function App() {
         <span className="font-semibold">Graphic Novel Studio</span>
         <div className="flex items-center gap-4">
           <BackendStatus />
+          <Link to="/usage" className="text-sm text-zinc-400 hover:text-zinc-200">
+            Usage
+          </Link>
           <Link to="/models" className="text-sm text-zinc-400 hover:text-zinc-200">
             Models
           </Link>
@@ -65,6 +71,8 @@ export default function App() {
           <Route path="/" element={<ProjectsPage />} />
           <Route path="/outline" element={<OutlineRedirect />} />
           <Route path="/projects/:projectId" element={<OutlinePage />} />
+          <Route path="/bible" element={<BibleRedirect />} />
+          <Route path="/projects/:projectId/bible" element={<BiblePage />} />
           <Route path="/session" element={<SessionRedirect />} />
           <Route path="/projects/:projectId/session" element={<SessionPage />} />
           <Route path="/studio" element={<StudioRedirect />} />
@@ -73,7 +81,7 @@ export default function App() {
           <Route path="/usage" element={<UsagePage />} />
           {views
             .filter(
-              (view) => !['/', '/outline', '/session', '/studio', '/usage'].includes(view.path),
+              (view) => !['/', '/outline', '/bible', '/session', '/studio'].includes(view.path),
             )
             .map((view) => (
               <Route

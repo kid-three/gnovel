@@ -216,7 +216,36 @@ const PANEL_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"
 <circle cx="300" cy="150" r="10" fill="#f59e0b"/><rect x="298" y="160" width="4" height="40" fill="#a1a1aa"/>
 </svg>`;
 
+const bible = {
+  project_id: 3,
+  updated_at: at,
+  characters: [
+    {
+      name: 'Ximena',
+      description:
+        'The smuggler’s daughter, 25. Comes home to Veracruz the night the storm closes the port. ' +
+        'Quick with her hands, slow to trust, and still angry at her brother for staying. ' +
+        'She knows the harbor better than the men who run it. [TODO: what she did in the years away]',
+    },
+    {
+      name: 'Bonifacio “El Chulo” Echeverría',
+      description: 'Runs the pier for Los Zopilotes. A scar across his face from José’s punch.',
+    },
+    { name: 'José', description: 'Goalie, under 16 [TODO: exact age]. Taken to the mines.' },
+  ],
+  locations: [
+    { name: 'El muelle', description: 'The smugglers’ pier, one lamp, always fog.' },
+    { name: 'The plaza', description: 'Where Los Zopilotes announce the takeover.' },
+  ],
+  world_rules: [
+    'Life is cheap in this world: side characters die to show how easy it is to die.',
+    'Onyxium dark-energy weapons disintegrate only what the beam hits.',
+  ],
+  style_notes: 'Ink and wash, heavy blacks, one warm colour per page (the lamp, the sun).',
+};
+
 const ROUTES: Record<string, unknown> = {
+  'GET /api/projects/3/story-bible': bible,
   'GET /health': { status: 'ok' },
   'GET /api/projects': [project],
   'GET /api/projects/3/outline': outline,
