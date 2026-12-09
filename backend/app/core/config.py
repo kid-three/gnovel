@@ -40,6 +40,11 @@ class Settings(BaseSettings):
     # Generated images live here; served at /media.
     media_dir: str = "/app/media"
 
+    # Obsidian export: the folder a livesync-bridge syncs with the vault. Empty: export off.
+    obsidian_vault_dir: str = ""
+    # Where that folder sits in the vault, for [[links]] with full paths.
+    obsidian_vault_prefix: str = "Graphic Novel"
+
     openrouter_base_url: str = "https://openrouter.ai/api/v1"
     openrouter_timeout_seconds: float = 120.0
 

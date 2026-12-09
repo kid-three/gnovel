@@ -7,6 +7,7 @@ from app.api import (
     health,
     images,
     models,
+    obsidian,
     outline,
     projects,
     proposals,
@@ -41,6 +42,7 @@ def create_app() -> FastAPI:
     app.include_router(images.router)
     app.include_router(tasks.router)
     app.include_router(usage.router)
+    app.include_router(obsidian.router)
     # Generated panel images. check_dir=False: the folder appears with the first image.
     app.mount("/media", StaticFiles(directory=settings.media_dir, check_dir=False), name="media")
     return app

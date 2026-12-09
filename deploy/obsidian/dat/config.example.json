@@ -1,0 +1,28 @@
+{
+  "peers": [
+    {
+      "type": "couchdb",
+      "name": "vault",
+      "group": "gnovel",
+      "url": "https://obsidian.kbarcelo.com",
+      "database": "COPY FROM KSERV",
+      "username": "COPY FROM KSERV",
+      "password": "COPY FROM KSERV",
+      "passphrase": "COPY FROM KSERV",
+      "obfuscatePassphrase": "COPY FROM KSERV",
+      "idDerivationKey": "COPY FROM KSERV",
+      "handleFilenameCaseSensitive": false,
+      "baseDir": "Graphic Novel/",
+      "useRemoteTweaks": true,
+      "pathNormalizationVersion": 1
+    },
+    {
+      "type": "storage",
+      "name": "gnovel-notes",
+      "group": "gnovel",
+      "baseDir": "data/vault/",
+      "scanOfflineChanges": true,
+      "pathNormalizationVersion": 1
+    }
+  ]
+}

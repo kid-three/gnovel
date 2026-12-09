@@ -4,13 +4,14 @@ import logging
 from pathlib import Path
 from typing import Any
 
+from arq import cron
 from arq.connections import RedisSettings
 from sqlalchemy import update
 
 from app.core.config import get_settings
 from app.db.session import get_sessionmaker
 from app.models import ImageVersion
-from app.services import deep_tasks, storyboard
+from app.services import deep_tasks, obsidian, storyboard
 from app.services.openrouter import get_openrouter
 
 logger = logging.getLogger(__name__)
@@ -42,6 +43,12 @@ async def run_deep_task(
         )
 
 
+async def sync_obsidian(ctx: dict[str, Any]) -> None:
+    """Keep each project's Obsidian notes up to date (writes only what changed)."""
+    async with get_sessionmaker()() as session:
+        await obsidian.sync_all(session, get_settings())
+
+
 async def startup(ctx: dict[str, Any]) -> None:
     # A render that was running when the worker stopped will never finish: mark it failed.
     async with get_sessionmaker()() as session:
@@ -55,6 +62,7 @@ async def startup(ctx: dict[str, Any]) -> None:
 
 class WorkerSettings:
     functions = [render_image, run_deep_task]
+    cron_jobs = [cron(sync_obsidian, second=0, run_at_startup=True, unique=True, timeout=60)]
     on_startup = startup
     redis_settings = RedisSettings.from_dsn(get_settings().redis_url)
     max_jobs = 4

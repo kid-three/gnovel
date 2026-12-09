@@ -259,6 +259,12 @@ const ROUTES: Record<string, unknown> = {
   'GET /health': { status: 'ok' },
   'GET /api/projects': [project],
   'GET /api/projects/3/outline': outline,
+  'GET /api/projects/3/obsidian': {
+    available: true,
+    folder: 'Huitzil - Battlefield',
+    vault_path: 'Graphic Novel/Huitzil - Battlefield',
+    synced_at: '2026-12-09T15:00:00Z',
+  },
   'GET /api/projects/3/context': [
     {
       id: 5,

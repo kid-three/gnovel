@@ -45,6 +45,7 @@ services:
       - "127.0.0.1:8000:8000"   # loopback only: Caddy (host network) proxies here
     volumes:
       - media:/app/media
+      - ./vault:/app/vault   # Obsidian notes (OBSIDIAN_VAULT_DIR=/app/vault in .env turns it on)
     depends_on:
       db:
         condition: service_healthy
@@ -61,6 +62,7 @@ services:
     command: ["uv", "run", "--no-sync", "arq", "app.jobs.worker.WorkerSettings"]
     volumes:
       - media:/app/media
+      - ./vault:/app/vault
     depends_on:
       db:
         condition: service_healthy
@@ -106,9 +108,24 @@ services:
       db:
         condition: service_healthy
 
+  # Obsidian: syncs ./vault with the vault's "Graphic Novel/" folder in CouchDB (on kserv,
+  # over Tailscale). Off until set up: docker compose --profile obsidian up -d. See
+  # deploy/obsidian/README.md. Pinned to the commit the kserv bridge runs.
+  obsidian-bridge:
+    profiles: ["obsidian"]
+    build:
+      context: https://github.com/vrtmrz/livesync-bridge.git#1c252305bbddcacd200b8560d3bb786afe0906e9
+    restart: unless-stopped
+    user: "0:0"   # The worker writes the notes as root; the bridge must be able to rewrite them.
+    volumes:
+      - ./vault:/app/data/vault
+      - ./deploy/obsidian/dat:/app/dat   # config.json (secrets, not in git)
+      - obsidian_bridge_state:/deno-dir/location_data
+
 volumes:
   pgdata:
   redisdata:
   media:
   caddy_data:
   caddy_config:
+  obsidian_bridge_state:

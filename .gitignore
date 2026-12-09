@@ -30,3 +30,7 @@ frontend/e2e/screenshots/
 # Database backups (keep the folder, not the dumps)
 backups/*
 !backups/.gitkeep
+
+# Obsidian: the notes folder and the bridge's config (secrets)
+/vault/
+deploy/obsidian/dat/config.json

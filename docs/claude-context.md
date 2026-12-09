@@ -135,6 +135,14 @@ Last updated: 2026-12-01, end of build step 6.
 ## Data model additions since step 2
 
 - `model_choices` (mode → chosen model; stale choices fall back to the default).
+- **Obsidian export (Dec 2026, plan step 2):** `services.obsidian` renders notes and writes them
+  to `OBSIDIAN_VAULT_DIR/<project.obsidian_folder>/`; the worker cron `sync_obsidian` runs every
+  minute and writes only changed files. Links use full vault paths
+  (`OBSIDIAN_VAULT_PREFIX/folder/...`) so they never hit same-named notes elsewhere. The app owns
+  the text above `MARKER`; below it is the author's. On Hetzner a livesync-bridge
+  (compose profile `obsidian`, runs as root so it can rewrite root-written notes) maps
+  `./vault` ↔ vault `Graphic Novel/`. Its config holds secrets: the author fills it
+  (deploy/obsidian/README.md). Claude must not read CouchDB credentials, even inside containers.
 - **Unsorted bin (Dec 2026):** `chapters.is_unsorted` marks one hidden chapter per project
   (partial unique index; created lazily by `services.outline.unsorted_chapter`, position -1).
   `Project.chapters` filters it out via its primaryjoin, so every reading-order walk (export,

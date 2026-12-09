@@ -9,6 +9,7 @@ import { MoveScene, type MoveTarget } from '../outline/MoveScene';
 import { SceneItem } from '../outline/SceneItem';
 import { useCollapsed } from '../outline/useCollapsed';
 import { ContextSection } from './ContextSection';
+import { ObsidianSection } from './ObsidianSection';
 
 /** /outline: open the last project, or go pick one. */
 export function OutlineRedirect() {
@@ -361,6 +362,8 @@ export function OutlinePage() {
       {chapterTask.isError && <p className="text-sm text-red-400">{chapterTask.error.message}</p>}
 
       <ContextSection projectId={projectId} />
+
+      <ObsidianSection projectId={projectId} />
 
       <section className="space-y-3">
         <h2 className="text-lg font-semibold">Export for the artist</h2>

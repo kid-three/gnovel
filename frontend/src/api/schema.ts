@@ -675,6 +675,44 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/projects/{project_id}/obsidian': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get Status */
+    get: operations['get_status_api_projects__project_id__obsidian_get'];
+    /**
+     * Set Folder
+     * @description Choose the vault folder (null turns the export off). Notes already written stay.
+     */
+    put: operations['set_folder_api_projects__project_id__obsidian_put'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/projects/{project_id}/obsidian/sync': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Sync Now */
+    post: operations['sync_now_api_projects__project_id__obsidian_sync_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1142,6 +1180,30 @@ export interface components {
        * @default []
        */
       panels?: components['schemas']['NewPanel'][];
+    };
+    /** ObsidianSettings */
+    ObsidianSettings: {
+      /** Folder */
+      folder?: string | null;
+    };
+    /** ObsidianStatus */
+    ObsidianStatus: {
+      /** Available */
+      available: boolean;
+      /** Folder */
+      folder: string | null;
+      /** Vault Path */
+      vault_path: string | null;
+      /** Synced At */
+      synced_at: string | null;
+    };
+    /** ObsidianSyncResult */
+    ObsidianSyncResult: {
+      /** Written */
+      written: string[];
+      /** Unchanged */
+      unchanged: number;
+      status: components['schemas']['ObsidianStatus'];
     };
     /** PanelCreate */
     PanelCreate: {
@@ -3205,6 +3267,103 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['DeepgramCheck'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  get_status_api_projects__project_id__obsidian_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ObsidianStatus'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  set_folder_api_projects__project_id__obsidian_put: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ObsidianSettings'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ObsidianStatus'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  sync_now_api_projects__project_id__obsidian_sync_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ObsidianSyncResult'];
         };
       };
       /** @description Validation Error */

@@ -1,8 +1,10 @@
+from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import (
     Boolean,
+    DateTime,
     ForeignKey,
     Index,
     Integer,
@@ -24,6 +26,9 @@ class Project(TimestampMixin, Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     title: Mapped[str] = mapped_column(String(200))
     logline: Mapped[str] = mapped_column(Text, default="", server_default="")
+    # Folder in the Obsidian vault the story is written to (services.obsidian); None: off.
+    obsidian_folder: Mapped[str | None] = mapped_column(String(120))
+    obsidian_synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     # The story's chapters in reading order. The Unsorted bin (a hidden chapter holding
     # scenes not placed yet) is left out, so exports, reviews and "previous panel" skip it.
