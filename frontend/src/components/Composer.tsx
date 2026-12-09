@@ -27,12 +27,19 @@ export function Composer({
   onSend,
   sending,
   voice,
+  label = 'Message',
+  placeholder,
+  options = true,
 }: {
   draft: string;
   setDraft: (text: string) => void;
   onSend: () => void;
   sending: boolean;
   voice: Voice;
+  label?: string;
+  placeholder?: string;
+  /** Show "Read replies aloud" and "Hands-free conversation" below the box. */
+  options?: boolean;
 }) {
   const micAvailable = voiceSupported();
   const { status, dictating } = voice;
@@ -95,14 +102,15 @@ export function Composer({
         }`}
       >
         <textarea
-          aria-label="Message"
+          aria-label={label}
           value={shown}
           readOnly={dictating}
           onChange={(event) => setDraft(event.target.value)}
           onKeyDown={onKeyDown}
           rows={Math.min(8, Math.max(2, shown.split('\n').length + Math.floor(shown.length / 60)))}
           placeholder={
-            micAvailable ? 'Type, or tap the mic and talk' : 'What are you thinking about?'
+            placeholder ??
+            (micAvailable ? 'Type, or tap the mic and talk' : 'What are you thinking about?')
           }
           className="block w-full resize-none bg-transparent px-2 py-1 text-base placeholder:text-zinc-500 focus:outline-none"
         />
@@ -149,33 +157,35 @@ export function Composer({
         </div>
       </form>
       {voice.error && !voice.handsFree && <p className="text-sm text-red-400">{voice.error}</p>}
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-1 text-xs text-zinc-400">
-        <label className="flex items-center gap-1.5">
-          <input
-            type="checkbox"
-            checked={voice.speakReplies}
-            onChange={(event) => voice.setSpeakReplies(event.target.checked)}
-            className="accent-amber-400"
-          />
-          Read replies aloud
-        </label>
-        {micAvailable && (
-          <button
-            type="button"
-            disabled={dictating}
-            onClick={() => {
-              voice.setHandsFree(true);
-              void voice.open('talk');
-            }}
-            className="underline disabled:opacity-40"
-          >
-            Hands-free conversation
-          </button>
-        )}
-        {!micAvailable && (
-          <span>Dictation needs the app&rsquo;s HTTPS address and microphone access.</span>
-        )}
-      </div>
+      {options && (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-1 text-xs text-zinc-400">
+          <label className="flex items-center gap-1.5">
+            <input
+              type="checkbox"
+              checked={voice.speakReplies}
+              onChange={(event) => voice.setSpeakReplies(event.target.checked)}
+              className="accent-amber-400"
+            />
+            Read replies aloud
+          </label>
+          {micAvailable && (
+            <button
+              type="button"
+              disabled={dictating}
+              onClick={() => {
+                voice.setHandsFree(true);
+                void voice.open('talk');
+              }}
+              className="underline disabled:opacity-40"
+            >
+              Hands-free conversation
+            </button>
+          )}
+          {!micAvailable && (
+            <span>Dictation needs the app&rsquo;s HTTPS address and microphone access.</span>
+          )}
+        </div>
+      )}
     </div>
   );
 }

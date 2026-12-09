@@ -151,6 +151,13 @@ Last updated: 2026-12-01, end of build step 6.
   context) and records `obsidian_imports` (project, path, sha256 of the author text). The sync
   writes an "imported on" line above the marker of imported project notes, plus "changed since"
   when the hash differs. The author's own notes outside the project folder are never written.
+- **Panel edit (Dec 2026):** `POST /api/panels/{id}/suggest` (services.panel_edit, mode
+  live_chat, task `panel_edit`) returns the rewritten panel without saving; the client saves
+  with the ordinary `PATCH /api/panels/{id}`. That is the "proposal" here: the author sees and
+  accepts it, so no SessionLog or Proposal rows. `draft` refines an earlier suggestion. The
+  model sees the scene's other panels and the bible characters named in the scene.
+  Dictation outside a session uses `/ws/projects/{id}/dictate` (same protocol as dictate mode;
+  `useVoice({ socketPath })`).
 - **Unsorted bin (Dec 2026):** `chapters.is_unsorted` marks one hidden chapter per project
   (partial unique index; created lazily by `services.outline.unsorted_chapter`, position -1).
   `Project.chapters` filters it out via its primaryjoin, so every reading-order walk (export,

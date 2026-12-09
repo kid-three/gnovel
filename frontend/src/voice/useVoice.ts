@@ -7,20 +7,22 @@ import { initialVoiceState, voiceReducer, type ServerMessage } from './voiceStat
 
 type Options = {
   /** The session to talk in; creates one when there is none yet. */
-  ensureSession: () => Promise<number>;
-  onTurn: (turn: TurnResult) => void;
+  ensureSession?: () => Promise<number>;
+  /** Or a socket of its own, for dictation outside a session (e.g. /ws/projects/3/dictate). */
+  socketPath?: string;
+  onTurn?: (turn: TurnResult) => void;
   /** Dictation finished: the words, for the message box. */
   onDictation?: (text: string) => void;
 };
 
 const SPEAK_KEY = 'gnovel:speakReplies';
 
-function socketUrl(sessionId: number) {
+function socketUrl(path: string) {
   const scheme = window.location.protocol === 'https:' ? 'wss' : 'ws';
-  return `${scheme}://${window.location.host}/ws/sessions/${sessionId}/voice`;
+  return `${scheme}://${window.location.host}${path}`;
 }
 
-export function useVoice({ ensureSession, onTurn, onDictation }: Options) {
+export function useVoice({ ensureSession, socketPath, onTurn, onDictation }: Options) {
   const [state, dispatch] = useReducer(voiceReducer, initialVoiceState);
   const [handsFree, setHandsFreeState] = useState(false);
   const [speakReplies, setSpeakRepliesState] = useState(
@@ -110,7 +112,7 @@ export function useVoice({ ensureSession, onTurn, onDictation }: Options) {
       if (message.type === 'empty' && handsFreeRef.current) return talk();
       if (message.type !== 'turn') return;
 
-      onTurnRef.current(message.turn);
+      onTurnRef.current?.(message.turn);
       // Hands-free always answers aloud; otherwise only with "Read replies aloud".
       if ((speakRef.current || handsFreeRef.current) && audio.current) {
         dispatch({ type: 'status', status: 'speaking' });
@@ -137,7 +139,11 @@ export function useVoice({ ensureSession, onTurn, onDictation }: Options) {
         audio.current.src = SILENCE;
         void audio.current.play().catch(() => undefined);
 
-        const sessionId = await ensureSession();
+        let path = socketPath;
+        if (!path) {
+          if (!ensureSession) throw new Error('No voice session to talk in.');
+          path = `/ws/sessions/${await ensureSession()}/voice`;
+        }
         const media = await navigator.mediaDevices.getUserMedia({
           audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
         });
@@ -154,7 +160,7 @@ export function useVoice({ ensureSession, onTurn, onDictation }: Options) {
         };
         ctx.createMediaStreamSource(media).connect(node);
 
-        const ws = new WebSocket(socketUrl(sessionId));
+        const ws = new WebSocket(socketUrl(path));
         ws.binaryType = 'arraybuffer';
         socket.current = ws;
         ws.onmessage = (event) => {
@@ -182,7 +188,7 @@ export function useVoice({ ensureSession, onTurn, onDictation }: Options) {
         dispatch({ type: 'fail', error: message });
       }
     },
-    [ensureSession, handleMessage, close, talk, stopSpeech],
+    [ensureSession, socketPath, handleMessage, close, talk, stopSpeech],
   );
 
   const setHandsFree = useCallback(

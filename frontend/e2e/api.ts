@@ -31,6 +31,7 @@ const panel = (id: number, position: number, description: string, dialogue = '')
   position,
   description,
   dialogue,
+  dialogue_en: '',
 });
 
 const outline = {

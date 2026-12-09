@@ -262,6 +262,27 @@ export interface paths {
     patch: operations['update_panel_api_panels__panel_id__patch'];
     trace?: never;
   };
+  '/api/panels/{panel_id}/suggest': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Suggest Panel Edit
+     * @description The panel rewritten as the author asks (live chat model). Nothing is saved: the author
+     *     saves the result, possibly tweaked, with PATCH /panels/{id}.
+     */
+    post: operations['suggest_panel_edit_api_panels__panel_id__suggest_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/projects/{project_id}/context': {
     parameters: {
       query?: never;
@@ -1273,6 +1294,17 @@ export interface components {
        */
       dialogue_en?: string;
     };
+    /** PanelEditRequest */
+    PanelEditRequest: {
+      /** Instruction */
+      instruction: string;
+      /**
+       * Dictated
+       * @default false
+       */
+      dictated?: boolean;
+      draft?: components['schemas']['PanelCreate'] | null;
+    };
     /** PanelRead */
     PanelRead: {
       /** Id */
@@ -1287,6 +1319,19 @@ export interface components {
       dialogue: string;
       /** Dialogue En */
       dialogue_en: string;
+    };
+    /** PanelSuggestion */
+    PanelSuggestion: {
+      /** Description */
+      description: string;
+      /** Dialogue */
+      dialogue: string;
+      /** Dialogue En */
+      dialogue_en: string;
+      /** Note */
+      note: string;
+      /** Cost Usd */
+      cost_usd: string;
     };
     /** PanelUpdate */
     PanelUpdate: {
@@ -2450,6 +2495,41 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['PanelRead'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  suggest_panel_edit_api_panels__panel_id__suggest_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        panel_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PanelEditRequest'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PanelSuggestion'];
         };
       };
       /** @description Validation Error */

@@ -6,6 +6,7 @@ import { api, unwrap } from '../api/client';
 import { AddForm } from '../components/AddForm';
 import { forgetProject, lastProjectId, rememberProject } from '../lastProject';
 import { MoveScene, type MoveTarget } from '../outline/MoveScene';
+import { PanelEditor } from '../outline/PanelEditor';
 import { SceneItem } from '../outline/SceneItem';
 import { useCollapsed } from '../outline/useCollapsed';
 import { ContextSection } from './ContextSection';
@@ -83,6 +84,7 @@ export function OutlinePage() {
 
   const collapse = useCollapsed(projectId);
   const [moving, setMoving] = useState<number | null>(null);
+  const [editingPanel, setEditingPanel] = useState<number | null>(null);
   const moveScene = useMutation({
     mutationFn: async ({ sceneId, target }: { sceneId: number; target: MoveTarget }) =>
       unwrap(
@@ -166,13 +168,39 @@ export function OutlinePage() {
       <ol className="space-y-1 pl-4 text-sm text-zinc-300">
         {scene.panels.map((panel, pi) => (
           <li key={panel.id}>
-            <span className="text-zinc-500">Panel {pi + 1}: </span>
-            {panel.description || <em className="text-zinc-500">no description</em>}
-            {panel.dialogue && (
-              <span className="block pl-4 italic text-zinc-400">“{panel.dialogue}”</span>
-            )}
-            {panel.dialogue_en && (
-              <span className="block pl-4 italic text-zinc-500">EN: “{panel.dialogue_en}”</span>
+            <div className="flex items-start gap-2">
+              <div className="min-w-0 flex-1">
+                <span className="text-zinc-500">Panel {pi + 1}: </span>
+                {panel.description || <em className="text-zinc-500">no description</em>}
+                {panel.dialogue && (
+                  <span className="block whitespace-pre-line pl-4 italic text-zinc-400">
+                    “{panel.dialogue}”
+                  </span>
+                )}
+                {panel.dialogue_en && (
+                  <span className="block whitespace-pre-line pl-4 italic text-zinc-500">
+                    EN: “{panel.dialogue_en}”
+                  </span>
+                )}
+              </div>
+              {editingPanel !== panel.id && (
+                <button
+                  type="button"
+                  aria-label={`Edit panel ${pi + 1} of ${scene.title}`}
+                  onClick={() => setEditingPanel(panel.id)}
+                  className="h-9 shrink-0 rounded border border-zinc-700 px-3 text-xs"
+                >
+                  Edit
+                </button>
+              )}
+            </div>
+            {editingPanel === panel.id && (
+              <PanelEditor
+                projectId={projectId}
+                panel={panel}
+                label={`panel ${pi + 1}`}
+                onClose={() => setEditingPanel(null)}
+              />
             )}
           </li>
         ))}

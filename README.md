@@ -13,6 +13,7 @@ Every change the AI suggests to the story is a **proposal**. Nothing changes unt
 | Area | What you can do |
 |---|---|
 | **Projects and outline** | Projects with chapters, scenes and panels (art description, Spanish dialogue, English dialogue). A story bible with characters, locations, world rules and style notes. |
+| **Panel edit** | Tap **Edit** on a panel and say or type what to change ("make Toño's line angrier"). The live-chat model rewrites it; you see the new text beside the old, tweak or refine it, and save. Or edit by hand. |
 | **Context and import** | Upload your existing writing (.txt, .md, .docx, .pdf, up to 10 MB each). The AI can read it while you brainstorm, or **import** it: it proposes characters, places, chapters, scenes and panels, copying your Spanish dialogue word for word. |
 | **Brainstorm sessions** | Chat with the live-chat model. It replies in the language you used and proposes concrete changes you accept or reject. |
 | **Voice** | Tap or hold to talk, or go hands-free. Deepgram Nova-3 transcribes English and Spanish (even mixed in one sentence), using your character and place names as hints. Replies are read aloud with an English or a Spanish voice. |

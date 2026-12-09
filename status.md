@@ -29,6 +29,12 @@ path as translation. The live testing cost about **$0.33** in total.
   never touched. **Connected to your vault (9 Dec):** the notes are in
   `Graphic Novel/Huitzil - Battlefield/`.
 
+- **Edit a panel by voice (9 Dec, branch `panel-voice-edit`):** in the outline every panel
+  has **Edit**. Say or type what to change ("que Toño suene más rudo", "she says she won't go
+  back"); the live chat model (the Brainstorm one) rewrites the panel in a few seconds, for a
+  fraction of a cent. You see the new text next to the old, can tweak it by hand, ask for
+  more changes, and only **Save panel** saves. **Edit by hand** skips the model.
+
 - **Import from Obsidian (9 Dec, branch `obsidian-import`):** Outline page → Obsidian →
   **Import your notes** lists what you wrote: the My notes part of the app's notes, and your
   own notes in `Graphic Novel/` (outside the app's project folders). New and changed notes

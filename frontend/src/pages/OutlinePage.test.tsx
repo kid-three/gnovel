@@ -54,6 +54,39 @@ describe('OutlinePage', () => {
     expect(await screen.findByText('No context uploaded yet.')).toBeInTheDocument();
   });
 
+  it('edits a panel by hand without calling the model', async () => {
+    const saved: unknown[] = [];
+    const fetchMock = mockFetch({
+      ...baseRoutes,
+      'GET /api/projects/3/obsidian': {
+        available: false,
+        folder: null,
+        vault_path: null,
+        synced_at: null,
+      },
+      'PATCH /api/panels/30': async (request: Request) => {
+        saved.push(await request.json());
+        return {};
+      },
+    });
+    renderApp('/projects/3');
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit panel 1 of The Pier' }));
+    const save = () => screen.queryByRole('button', { name: 'Save panel' });
+    expect(save()).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit by hand' }));
+    expect(save()).toBeDisabled(); // Nothing changed yet.
+    fireEvent.change(screen.getByRole('textbox', { name: /^Dialogue/ }), {
+      target: { value: 'TOÑO: ¡Órale!' },
+    });
+    fireEvent.click(save()!);
+    await waitFor(() =>
+      expect(saved).toEqual([
+        { description: 'Fog over water', dialogue: 'TOÑO: ¡Órale!', dialogue_en: '' },
+      ]),
+    );
+    expect(fetchMock.mock.calls.some(([url]) => String(url).includes('/suggest'))).toBe(false);
+  });
+
   it('remembers the project so /outline returns to it', async () => {
     mockFetch(baseRoutes);
     renderApp('/projects/3');
