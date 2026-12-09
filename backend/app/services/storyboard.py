@@ -20,17 +20,25 @@ from app.services.openrouter import OpenRouterClient, OpenRouterError
 logger = logging.getLogger(__name__)
 
 PROMPT_INSTRUCTIONS = """\
-You write prompts for the FLUX Kontext image model, one graphic novel panel at a time.
+You write prompts for the FLUX Kontext image model: rough storyboard frames for a graphic \
+novel, one panel at a time. A human artist draws the final art from these frames, so what \
+matters is staging, not finish: the framing and camera angle, who is where, poses and \
+gestures, facial expressions, and the main shapes of the setting. Keep detail low. \
 Write in English even when the story notes are in Spanish. The image model does not know \
-the characters: never rely on a name alone, describe each character's look (age, build, \
-face, hair, clothing) from the story bible every time. Describe the shot (framing, camera \
-angle), the action, the setting, lighting and mood, and the art style from the style \
-notes. The story takes place in Mexico: make streets, buildings, signage, food, clothing \
-and people recognisably Mexican unless the notes say otherwise. The image must contain \
-no readable text, but the model ignores negative wording, so never write "no text": \
-instead describe any signs as blank, weathered or out of focus, and leave room for \
-speech balloons to be added later. One paragraph, under 130 words. Answer with the \
-prompt only."""
+the characters: never rely on a name alone, give each character's age, build, hair and \
+clothing in a few words from the story bible, so the same person reads the same in every \
+frame. The story takes place in Mexico: make streets, buildings and people recognisably \
+Mexican unless the notes say otherwise. The image must contain no readable text, but the \
+model ignores negative wording, so never write "no text": describe any signs as blank, \
+and leave room for speech balloons. Do not describe an art style or colours: the sketch \
+style is added separately. One paragraph, under 100 words. Answer with the prompt only."""
+
+# Added to every new frame by code, so frames always look like quick storyboard sketches
+# (the final art is a human artist's job; the bible's style notes go to them, not here).
+STORYBOARD_STYLE = (
+    " Rough storyboard frame: loose grey pencil sketch on white paper, quick gestural "
+    "figures, simple flat tones, unfinished thumbnail drawing, clear silhouettes."
+)
 
 EDIT_INSTRUCTIONS = """\
 You turn an author's request into an edit instruction for the FLUX Kontext image model, \
@@ -40,7 +48,7 @@ clothing, art style, composition) stays the same. One or two sentences. Answer w
 instruction only."""
 
 CONTINUE_PREFIX = (
-    "Use the reference image only for the characters' appearance and the art style; "
+    "Use the reference image only for the characters' appearance and the sketch style; "
     "draw a new scene: "
 )
 
@@ -108,8 +116,6 @@ def describe_panel(ctx: PanelContext) -> str:
         if locations:
             lines.append("Locations:")
             lines += [f"- {loc.get('name')}: {loc.get('description', '')}" for loc in locations]
-        if ctx.bible.style_notes:
-            lines.append(f"Art style notes: {ctx.bible.style_notes}")
     return "\n".join(lines)
 
 
@@ -249,9 +255,12 @@ async def render_version(
                 input_image = (media_dir / source.image_path).read_bytes()
         await session.commit()  # Keep the prompt (and its UsageRecord) even if Flux fails.
 
-        flux_prompt = (
-            CONTINUE_PREFIX + version.prompt if version.kind == "continue" else version.prompt
-        )
+        if version.kind == "edit":
+            flux_prompt = version.prompt  # Kontext keeps the source image's look.
+        elif version.kind == "continue":
+            flux_prompt = CONTINUE_PREFIX + version.prompt + STORYBOARD_STYLE
+        else:
+            flux_prompt = version.prompt + STORYBOARD_STYLE
         image = await flux.generate(
             session,
             prompt=flux_prompt,

@@ -165,7 +165,8 @@ def test_describe_panel_includes_only_mentioned_bible_entries() -> None:
     assert "- Ximena: red mask" in text
     assert "Toño" not in text
     assert "- Tepito: market" in text
-    assert "Art style notes: noir" in text
+    # Style notes describe the final art (the artist's job), not the storyboard sketch.
+    assert "noir" not in text
 
 
 async def test_generate_queues_and_worker_renders(
@@ -192,7 +193,10 @@ async def test_generate_queues_and_worker_renders(
     sent = fake_openrouter.requests[0]
     assert sent["model"] == "test/utility"
     assert "25, short black hair" in sent["messages"][1]["content"]
+    # The prompt is the panel content plus the fixed storyboard sketch style.
     assert bfl.submitted[0]["prompt"].startswith("A woman in a red lucha mask")
+    assert bfl.submitted[0]["prompt"].endswith(storyboard.STORYBOARD_STYLE)
+    assert version.prompt == "A woman in a red lucha mask sprints through market stalls"
     assert bfl.submitted[0]["aspect_ratio"] == "3:4"
     assert "input_image" not in bfl.submitted[0]
 
@@ -286,7 +290,9 @@ async def test_continue_uses_previous_approved_panel(
     assert (queued["kind"], queued["source_version_id"]) == ("continue", v1["id"])
     bfl.polls = 0
     await render(session_factory, bfl, fake_openrouter, queued["id"], tmp_path)
-    assert bfl.submitted[1]["prompt"].endswith("draw a new scene: Ximena jumps")
+    assert bfl.submitted[1]["prompt"].endswith(
+        "draw a new scene: Ximena jumps" + storyboard.STORYBOARD_STYLE
+    )
     assert base64.b64decode(bfl.submitted[1]["input_image"]) == PNG
 
 
