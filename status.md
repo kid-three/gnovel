@@ -21,7 +21,7 @@ path as translation. The live testing cost about **$0.33** in total.
   Tap the mic and talk as long as you like, pauses included; your words appear in the box.
   Tap ✓, edit or type, dictate more, and only **Send** sends. Below the box: **Read replies
   aloud** (remembered) and **Hands-free conversation** (the old automatic back-and-forth, for
-  when you want it). The Talk/Type switch and the big talk button are gone.
+  when you want it). The Talk/Type switch and the big talk button are gone. Live.
 
 - **Obsidian export, app side (9 Dec, live):** Outline page → **Obsidian**: the story as
   linked notes (outline with who/where per scene, characters, places, world, a hub note) in
