@@ -44,7 +44,7 @@ Last updated: 2026-12-01, end of build step 6.
 - Frontend tooling runs on the host (`npm run lint/typecheck/test/build` in frontend/). Node is
   under nvm and not on the non-interactive PATH: `export PATH=~/.nvm/versions/node/v24.22.3/bin:$PATH`.
 - **Browser tests (Playwright):** `npm run e2e` in frontend/ runs `e2e/*.spec.ts` in Chromium
-  (Pixel 7) and WebKit (iPhone 15) against a Vite dev server on port 5174, with the API mocked
+  (Pixel 7), WebKit iPhone 15 and WebKit iPhone SE (320 px, the narrowest) against a Vite dev server on port 5174, with the API mocked
   (`e2e/api.ts`) and audio faked (`e2e/fakeAudio.ts`): no backend, no paid calls.
   `npm run e2e:screens` writes phone screenshots to `e2e/screenshots/` (gitignored); look at them
   before showing UI work. System libraries for both browsers are installed machine-wide on kserv
@@ -52,6 +52,13 @@ Last updated: 2026-12-01, end of build step 6.
   `@playwright/test`, run `npx playwright install chromium webkit`.
 - WebKit renders translucent backgrounds with `backdrop-blur` see-through (text behind shows):
   use solid backgrounds for overlays.
+- **iPhone rules the e2e suite checks** (`e2e/phone.spec.ts`, `e2e/speech.spec.ts`); the author has
+  no iPhone, so keep them passing: every page fits 320 px with no sideways scroll; form fields are
+  16 px on touch screens (smaller makes Safari zoom in on tap) and use `color-scheme: dark` (else
+  Safari draws white dropdowns with white text); audio is unlocked by playing a silent clip inside
+  the tap, before any fetch, on the one shared audio element; tap targets at least 36 px. These
+  global rules live in `src/index.css`, outside Tailwind's layers. Not covered by emulation: real
+  iOS autoplay policy, the microphone (getUserMedia/AudioWorklet) and notch safe areas.
 - Regenerate API types without starting anything extra:
   `docker compose exec -T backend uv run --no-sync python -c "import json; from app.main import app; print(json.dumps(app.openapi()))" > <scratch>/openapi.json`
   then `npx openapi-typescript <scratch>/openapi.json --default-non-nullable false -o src/api/schema.ts && npx prettier --write src/api/schema.ts`.

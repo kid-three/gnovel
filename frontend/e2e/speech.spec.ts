@@ -42,7 +42,7 @@ test('the overlay shows while a message is read aloud, with pause, resume and st
 
 test('reads every part in order, then the overlay goes away', async ({ page }) => {
   await page.addInitScript(installFakeAudio, 0.5);
-  const speech = await mockApi(page);
+  const { speech } = await mockApi(page);
   await page.goto('/projects/3/session');
   await page.getByRole('button', { name: 'Read aloud' }).click();
   await expect(overlay(page)).toBeVisible();
@@ -52,7 +52,7 @@ test('reads every part in order, then the overlay goes away', async ({ page }) =
 
 test('a pause holds; resume carries on into the next part', async ({ page }) => {
   await page.addInitScript(installFakeAudio, 1);
-  const speech = await mockApi(page);
+  const { speech } = await mockApi(page);
   await page.goto('/projects/3/session');
   await page.getByRole('button', { name: 'Read aloud' }).click();
   await expect(overlay(page)).toContainText('Reading aloud');
@@ -62,4 +62,40 @@ test('a pause holds; resume carries on into the next part', async ({ page }) => 
   await overlay(page).getByRole('button', { name: 'Resume' }).click();
   await expect(overlay(page)).toBeHidden({ timeout: 5000 });
   expect(speech).toHaveLength(2);
+});
+
+test('unlocks audio inside the tap, before any network wait (iPhone Safari rule)', async ({
+  page,
+}) => {
+  await page.addInitScript(installFakeAudio, 0.3);
+  await mockApi(page);
+  await page.goto('/projects/3/session');
+  await page.getByRole('button', { name: 'Read aloud' }).click();
+  await expect(overlay(page)).toBeHidden({ timeout: 5000 });
+  const log = await page.evaluate(() => (window as unknown as { __audioLog: string[] }).__audioLog);
+  const fromTap = log.slice(log.findIndex((line) => line.startsWith('play')));
+  // iPhone only lets a page play sound it started during a tap: the silent clip must play
+  // first, inside the tap, and the speech must reuse that same unlocked element.
+  expect(fromTap[0]).toBe('play unlock element1 in-tap');
+  expect(fromTap[1]).toBe('fetch /api/messages/2/speech/parts');
+  const plays = fromTap.filter((line) => line.startsWith('play speech'));
+  expect(plays).toHaveLength(2);
+  expect(plays.every((line) => line.includes('element1'))).toBe(true);
+});
+
+test('speech controls are big enough to hit with a thumb', async ({ page }) => {
+  await page.addInitScript(installFakeAudio, 30);
+  await mockApi(page);
+  await page.goto('/projects/3/session');
+  const listen = page.getByRole('button', { name: 'Read aloud' });
+  const sizes = [await listen.boundingBox()];
+  await listen.click();
+  await expect(overlay(page)).toContainText('Reading aloud');
+  sizes.push(await page.getByRole('button', { name: 'Stop reading' }).boundingBox());
+  for (const name of ['Pause', 'Stop'])
+    sizes.push(await overlay(page).getByRole('button', { name }).boundingBox());
+  for (const box of sizes) {
+    expect(box!.height).toBeGreaterThanOrEqual(36);
+    expect(box!.width).toBeGreaterThanOrEqual(36);
+  }
 });

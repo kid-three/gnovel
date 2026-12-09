@@ -284,7 +284,7 @@ export function SessionPage() {
                   type="button"
                   onClick={voice.stopSpeech}
                   aria-label="Stop reading"
-                  className="text-xs text-amber-400 hover:text-amber-300"
+                  className="-mx-2 -my-3 px-2 py-3 text-xs text-amber-400 hover:text-amber-300"
                 >
                   ◼ Stop
                 </button>
@@ -293,7 +293,7 @@ export function SessionPage() {
                   type="button"
                   onClick={() => void voice.speak(message.id)}
                   aria-label="Read aloud"
-                  className="text-xs text-zinc-500 hover:text-zinc-300"
+                  className="-mx-2 -my-3 px-2 py-3 text-xs text-zinc-500 hover:text-zinc-300"
                 >
                   🔊 Listen
                 </button>

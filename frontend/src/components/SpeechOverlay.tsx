@@ -34,7 +34,7 @@ export function SpeechOverlay({ speech, onPause, onResume, onStop }: Props) {
               type="button"
               onClick={phase === 'playing' ? onPause : onResume}
               aria-label={phase === 'playing' ? 'Pause' : 'Resume'}
-              className="flex h-9 w-9 items-center justify-center rounded-full bg-zinc-800 text-zinc-100 hover:bg-zinc-700"
+              className="flex h-10 w-10 items-center justify-center rounded-full bg-zinc-800 text-zinc-100 hover:bg-zinc-700"
             >
               {phase === 'playing' ? <PauseGlyph /> : <PlayGlyph />}
             </button>
@@ -43,7 +43,7 @@ export function SpeechOverlay({ speech, onPause, onResume, onStop }: Props) {
             type="button"
             onClick={onStop}
             aria-label="Stop"
-            className="flex h-9 w-9 items-center justify-center rounded-full bg-zinc-800 text-zinc-100 hover:bg-zinc-700"
+            className="flex h-10 w-10 items-center justify-center rounded-full bg-zinc-800 text-zinc-100 hover:bg-zinc-700"
           >
             <StopGlyph />
           </button>

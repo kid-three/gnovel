@@ -13,7 +13,7 @@
     "typecheck": "tsc -b",
     "test": "vitest run",
     "e2e": "playwright test",
-    "e2e:screens": "playwright test --grep overlay && echo Screenshots in e2e/screenshots/",
+    "e2e:screens": "playwright test --grep \"overlay shows|fits the screen\" && echo Screenshots in e2e/screenshots/",
     "gen:api": "openapi-typescript ${BACKEND_URL:-http://localhost:8000}/openapi.json --default-non-nullable false -o src/api/schema.ts && prettier --write src/api/schema.ts"
   },
   "dependencies": {

@@ -15,6 +15,8 @@ export default defineConfig({
   projects: [
     { name: 'phone-chromium', use: { ...devices['Pixel 7'] } },
     { name: 'iphone-webkit', use: { ...devices['iPhone 15'] } },
+    // iPhone SE (1st gen, 320 px wide): the narrowest screen, catches what does not fit.
+    { name: 'iphone-se-webkit', use: { ...devices['iPhone SE'] } },
   ],
   webServer: {
     command: `npm run dev -- --port ${PORT} --strictPort`,
