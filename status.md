@@ -17,6 +17,14 @@ path as translation. The live testing cost about **$0.33** in total.
 
 ## Done since your last check-in
 
+- **Brainstorm replies fixed (9 Dec):** the model sometimes wrote its answer and then repeated
+  it as JSON; the app saved the raw text, read the JSON aloud and dropped the proposals. Fixed,
+  and your two affected replies in project 6 (session 9) were repaired: their **4 proposals are
+  back as pending**, so you can accept or reject them. Replies now show lists and bold, and
+  Listen is a proper button. Also live: dropdowns readable on iPhone, no zoom when tapping a
+  text field, browser tests for phone screens. The server runs `fix-brainstorm-replies`.
+  A database copy from just before the repair is at `~/apps/gnovel/backups/before-repair-*.sql.gz`.
+
 - **Reading aloud (9 Dec):** a bar at the top shows while a message is read aloud, with
   pause, resume and stop. Playback now starts after a short first part (~300 characters) instead
   of waiting for the whole message. The server now runs the branch `ui-speech-overlay` (built on

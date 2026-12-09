@@ -72,6 +72,12 @@ Last updated: 2026-12-01, end of build step 6.
 
 ## Gotchas learned against the real services
 
+- **Model answers in prose, then JSON:** with long plain-text history the live_chat model may
+  write the reply first and repeat it as JSON (bare or fenced). `parse_reply` finds the JSON
+  anywhere; `python -m app.services.repair` fixes messages saved before that (preview, then
+  `--apply`). In the production container run Python as `/app/.venv/bin/python` (plain
+  `python` has no packages).
+
 - **OpenRouter structured output:** Anthropic models refuse `oneOf` and also reject large or
   even flat-but-wide JSON schemas ("compiled grammar is too large" / "Schema is too complex").
   So `brainstorm.response_format()` is plain `{"type": "json_object"}`; the format lives in the
