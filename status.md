@@ -17,6 +17,11 @@ path as translation. The live testing cost about **$0.33** in total.
 
 ## Done since your last check-in
 
+- **Reading aloud (9 Dec):** a bar at the top shows while a message is read aloud, with
+  pause, resume and stop. Playback now starts after a short first part (~300 characters) instead
+  of waiting for the whole message. The server now runs the branch `ui-speech-overlay` (built on
+  `deepgram-billing-media-backup`).
+
 - **HTTPS:** you turned it on; voice works at https://kserv.taila7f642.ts.net.
 - **Merged:** `master` was fast-forwarded to `step-6-costs-export` and pushed. New work is on
   the branch `deepgram-billing-media-backup` (not merged yet; say so and I'll fast-forward
