@@ -12,6 +12,8 @@
     "format:check": "prettier --check .",
     "typecheck": "tsc -b",
     "test": "vitest run",
+    "e2e": "playwright test",
+    "e2e:screens": "playwright test --grep overlay && echo Screenshots in e2e/screenshots/",
     "gen:api": "openapi-typescript ${BACKEND_URL:-http://localhost:8000}/openapi.json --default-non-nullable false -o src/api/schema.ts && prettier --write src/api/schema.ts"
   },
   "dependencies": {
@@ -23,6 +25,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.17.0",
+    "@playwright/test": "^1.65.2",
     "@tailwindcss/vite": "^4.0.0",
     "@testing-library/jest-dom": "^6.6.0",
     "@testing-library/react": "^16.1.0",

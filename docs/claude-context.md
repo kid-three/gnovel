@@ -41,7 +41,17 @@ Last updated: 2026-12-01, end of build step 6.
   `docker compose up -d --build backend worker`.
 - Only `backend/app`, `tests`, `migrations` and `alembic.ini` are mounted. pyproject changes need
   a rebuild.
-- Frontend tooling runs on the host (`npm run lint/typecheck/test/build` in frontend/).
+- Frontend tooling runs on the host (`npm run lint/typecheck/test/build` in frontend/). Node is
+  under nvm and not on the non-interactive PATH: `export PATH=~/.nvm/versions/node/v24.22.3/bin:$PATH`.
+- **Browser tests (Playwright):** `npm run e2e` in frontend/ runs `e2e/*.spec.ts` in Chromium
+  (Pixel 7) and WebKit (iPhone 15) against a Vite dev server on port 5174, with the API mocked
+  (`e2e/api.ts`) and audio faked (`e2e/fakeAudio.ts`): no backend, no paid calls.
+  `npm run e2e:screens` writes phone screenshots to `e2e/screenshots/` (gitignored); look at them
+  before showing UI work. System libraries for both browsers are installed machine-wide on kserv
+  (`playwright install-deps`); browsers live in `~/.cache/ms-playwright`. After upgrading
+  `@playwright/test`, run `npx playwright install chromium webkit`.
+- WebKit renders translucent backgrounds with `backdrop-blur` see-through (text behind shows):
+  use solid backgrounds for overlays.
 - Regenerate API types without starting anything extra:
   `docker compose exec -T backend uv run --no-sync python -c "import json; from app.main import app; print(json.dumps(app.openapi()))" > <scratch>/openapi.json`
   then `npx openapi-typescript <scratch>/openapi.json --default-non-nullable false -o src/api/schema.ts && npx prettier --write src/api/schema.ts`.

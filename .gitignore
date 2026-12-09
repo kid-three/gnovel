@@ -15,6 +15,11 @@ __pycache__/
 node_modules/
 dist/
 dev-dist/
+
+# Playwright output
+frontend/test-results/
+frontend/playwright-report/
+frontend/e2e/screenshots/
 *.tsbuildinfo
 
 # Editors / OS

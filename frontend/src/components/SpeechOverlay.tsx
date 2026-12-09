@@ -23,7 +23,7 @@ export function SpeechOverlay({ speech, onPause, onResume, onStop }: Props) {
       aria-label="Reading aloud"
       className="fixed inset-x-0 top-[calc(0.5rem+env(safe-area-inset-top))] z-30 mx-auto w-fit max-w-[92%]"
     >
-      <div className="relative flex items-center gap-3 overflow-hidden rounded-full border border-zinc-700 bg-zinc-900/95 py-1.5 pl-4 pr-1.5 shadow-lg shadow-black/40 backdrop-blur">
+      <div className="relative flex items-center gap-3 overflow-hidden rounded-full border border-zinc-700 bg-zinc-900 py-1.5 pl-4 pr-1.5 shadow-lg shadow-black/40">
         <SpeakingIcon phase={phase} />
         <span role="status" className="text-sm text-zinc-200">
           {LABELS[phase]}

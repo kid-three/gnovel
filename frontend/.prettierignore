@@ -2,3 +2,6 @@ dist
 dev-dist
 node_modules
 package-lock.json
+test-results
+playwright-report
+e2e/screenshots
