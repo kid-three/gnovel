@@ -31,6 +31,7 @@ logger = logging.getLogger(__name__)
 SAMPLE_RATE = 16_000  # The browser sends 16 kHz mono 16-bit PCM.
 MAX_KEYTERMS = 50
 TTS_CHUNK_CHARS = 1_900  # Deepgram's speak endpoint takes up to 2,000 characters.
+TTS_FIRST_PART_CHARS = 300  # Short, so reading aloud starts in a second or two.
 
 
 class DeepgramError(Exception):
@@ -124,20 +125,36 @@ class TranscriptBuilder:
         )
 
 
-def split_for_speech(text: str, limit: int = TTS_CHUNK_CHARS) -> list[str]:
-    """Split text at sentence ends (or spaces) into pieces Deepgram can speak."""
+def _cut(text: str, limit: int) -> int:
+    """Where to end a piece of at most `limit` characters: a sentence end, else a space."""
+    cut = max(text.rfind(mark, 0, limit) for mark in (". ", "? ", "! ", "… "))
+    if cut <= 0:
+        cut = text.rfind(" ", 0, limit)
+    return cut + 1 if cut > 0 else limit
+
+
+def split_for_speech(
+    text: str, limit: int = TTS_CHUNK_CHARS, first_limit: int | None = None
+) -> list[str]:
+    """Split text at sentence ends (or spaces) into pieces Deepgram can speak.
+    `first_limit` keeps the first piece short, so playback can start sooner."""
     text = re.sub(r"\s+", " ", text).strip()
     chunks: list[str] = []
-    while len(text) > limit:
-        cut = max(text.rfind(mark, 0, limit) for mark in (". ", "? ", "! ", "… "))
-        if cut <= 0:
-            cut = text.rfind(" ", 0, limit)
-        cut = cut + 1 if cut > 0 else limit
+    while text:
+        size = first_limit if first_limit and not chunks else limit
+        if len(text) <= size:
+            chunks.append(text)
+            break
+        cut = _cut(text, size)
         chunks.append(text[:cut].strip())
         text = text[cut:].strip()
-    if text:
-        chunks.append(text)
     return chunks
+
+
+def speech_parts(text: str) -> list[str]:
+    """A message as the parts the app reads aloud one after another: a short first part
+    (it starts playing while the next is made), then pieces up to Deepgram's limit."""
+    return split_for_speech(strip_markdown(text), first_limit=TTS_FIRST_PART_CHARS)
 
 
 def strip_markdown(text: str) -> str:

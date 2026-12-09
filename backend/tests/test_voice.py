@@ -21,6 +21,7 @@ from app.services.deepgram import (
     DeepgramClient,
     TranscriptBuilder,
     get_deepgram,
+    speech_parts,
     split_for_speech,
     strip_markdown,
 )
@@ -135,6 +136,16 @@ def test_split_for_speech_cuts_at_sentences() -> None:
     assert " ".join(chunks) == text.strip()
 
 
+def test_speech_parts_start_short() -> None:
+    text = "**Una** frase corta, con algo más de texto. " * 100
+    parts = speech_parts(text)
+    assert len(parts[0]) <= 300
+    assert all(len(p) <= 1900 for p in parts[1:])
+    assert all(p.endswith(".") for p in parts)
+    assert " ".join(parts) == strip_markdown(" ".join(text.split()))
+    assert speech_parts("Hola.") == ["Hola."]
+
+
 def test_strip_markdown_and_guess_language() -> None:
     assert strip_markdown("**Hola** _tú_\n- uno") == "Hola tú\nuno"
     assert guess_language("¿Qué tal si la escena es de noche?") == "es"
@@ -193,6 +204,35 @@ async def test_speech_uses_spanish_voice_and_records_usage(
         ).one()
     assert (record.mode, record.characters, record.session_log_id) == ("tts", 19, sid)
     assert record.cost_usd == Decimal("0.000570")
+
+
+async def test_speech_by_parts(client: AsyncClient, fake_openrouter: FakeOpenRouter) -> None:
+    _, sid = await make_session(client)
+    reply = "First sentence here. " * 30  # ~630 characters: a short part, then the rest.
+    fake_openrouter.reply(json.dumps({"reply": reply, "language": "en"}))
+    turn = (await client.post(f"/api/sessions/{sid}/messages", json={"content": "Hi"})).json()
+    mid = turn["assistant_message"]["id"]
+    expected = speech_parts(turn["assistant_message"]["content"])
+
+    spoken: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        spoken.append(json.loads(request.content)["text"])
+        return httpx.Response(200, content=b"mp3")
+
+    app.dependency_overrides[get_deepgram] = lambda: deepgram_client(
+        transport=httpx.MockTransport(handler)
+    )
+    info = (await client.get(f"/api/messages/{mid}/speech/parts")).json()
+    count = info["parts"]
+    assert count == len(expected) == 2
+    assert info["characters"] == [len(p) for p in expected]
+    for part in range(count):
+        response = await client.post(f"/api/messages/{mid}/speech", params={"part": part})
+        assert response.status_code == 200
+    assert spoken == expected
+    missing = await client.post(f"/api/messages/{mid}/speech", params={"part": 2})
+    assert missing.status_code == 404
 
 
 async def test_speech_without_key_is_503(

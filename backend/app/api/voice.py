@@ -13,7 +13,9 @@ WebSocket /ws/sessions/{session_id}/voice, one utterance at a time:
   server → {"type": "error", "message"}               the socket stays open
 
 In hands-free mode Deepgram's UtteranceEnd (1.5 s of silence) also closes the utterance.
-The client fetches reply audio from POST /api/messages/{id}/speech.
+The client reads a message aloud in parts: GET /api/messages/{id}/speech/parts says how many,
+then POST /api/messages/{id}/speech?part=N returns each as MP3. The first part is short, so
+playback starts while the rest is made.
 """
 
 import asyncio
@@ -22,8 +24,9 @@ import json
 import logging
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException, Response, WebSocket, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, WebSocket, status
 from fastapi.websockets import WebSocketDisconnect
+from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -39,6 +42,7 @@ from app.services.deepgram import (
     TranscriptBuilder,
     get_deepgram,
     parse_message,
+    speech_parts,
 )
 from app.services.openrouter import OpenRouterError
 
@@ -185,21 +189,45 @@ async def voice_session(
         return
 
 
+class SpeechParts(BaseModel):
+    parts: int
+    characters: list[int]  # Length of each part, so the client can show progress.
+
+
+@router.get("/api/messages/{message_id}/speech/parts")
+async def message_speech_parts(message_id: int, session: SessionDep) -> SpeechParts:
+    """How many parts a message is read aloud in (free: no Deepgram call)."""
+    message = await get_or_404(session, SessionMessage, message_id)
+    parts = speech_parts(message.content)
+    return SpeechParts(parts=len(parts), characters=[len(p) for p in parts])
+
+
 @router.post(
     "/api/messages/{message_id}/speech",
     response_class=Response,
     responses={200: {"content": {"audio/mpeg": {}}}},
 )
-async def speak_message(message_id: int, session: SessionDep, deepgram: DeepgramDep) -> Response:
-    """Read a message aloud (MP3), with the voice for its language."""
+async def speak_message(
+    message_id: int,
+    session: SessionDep,
+    deepgram: DeepgramDep,
+    part: Annotated[int | None, Query(ge=0)] = None,
+) -> Response:
+    """Read a message aloud (MP3), with the voice for its language: one part, or all of it."""
     message = await get_or_404(session, SessionMessage, message_id)
     log = await session.get(SessionLog, message.session_log_id)
     assert log is not None
     language = message.language or brainstorm.guess_language(message.content) or "en"
+    text = message.content
+    if part is not None:
+        parts = speech_parts(message.content)
+        if part >= len(parts):
+            raise HTTPException(status.HTTP_404_NOT_FOUND, f"Message has {len(parts)} parts")
+        text = parts[part]
     try:
         audio = await deepgram.speak(
             session,
-            message.content,
+            text,
             language=language,
             project_id=log.project_id,
             session_log_id=log.id,

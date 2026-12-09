@@ -378,6 +378,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/messages/{message_id}/speech/parts': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Message Speech Parts
+     * @description How many parts a message is read aloud in (free: no Deepgram call).
+     */
+    get: operations['message_speech_parts_api_messages__message_id__speech_parts_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/messages/{message_id}/speech': {
     parameters: {
       query?: never;
@@ -389,7 +409,7 @@ export interface paths {
     put?: never;
     /**
      * Speak Message
-     * @description Read a message aloud (MP3), with the voice for its language.
+     * @description Read a message aloud (MP3), with the voice for its language: one part, or all of it.
      */
     post: operations['speak_message_api_messages__message_id__speech_post'];
     delete?: never;
@@ -1330,6 +1350,13 @@ export interface components {
       op: 'set_style_notes';
       /** Style Notes */
       style_notes: string;
+    };
+    /** SpeechParts */
+    SpeechParts: {
+      /** Parts */
+      parts: number;
+      /** Characters */
+      characters: number[];
     };
     /** StoryBibleRead */
     StoryBibleRead: {
@@ -2567,9 +2594,42 @@ export interface operations {
       };
     };
   };
-  speak_message_api_messages__message_id__speech_post: {
+  message_speech_parts_api_messages__message_id__speech_parts_get: {
     parameters: {
       query?: never;
+      header?: never;
+      path: {
+        message_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SpeechParts'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  speak_message_api_messages__message_id__speech_post: {
+    parameters: {
+      query?: {
+        part?: number | null;
+      };
       header?: never;
       path: {
         message_id: number;

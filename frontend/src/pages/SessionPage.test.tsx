@@ -135,7 +135,7 @@ describe('SessionPage', () => {
     expect(screen.getByLabelText('Message')).toBeInTheDocument();
   });
 
-  it('reads an assistant message aloud', async () => {
+  it('reads an assistant message aloud, part by part', async () => {
     const play = vi.fn().mockResolvedValue(undefined);
     vi.stubGlobal(
       'Audio',
@@ -153,6 +153,7 @@ describe('SessionPage', () => {
     URL.revokeObjectURL = vi.fn();
     const fetchMock = mockFetch({
       ...routes,
+      'GET /api/messages/2/speech/parts': { parts: 2, characters: [4, 4] },
       'POST /api/messages/2/speech': () =>
         new Response(new Blob(['mp3']), { headers: { 'Content-Type': 'audio/mpeg' } }),
     });
@@ -162,9 +163,13 @@ describe('SessionPage', () => {
     // The overlay shows while it reads, with a way to stop.
     await screen.findByRole('region', { name: 'Reading aloud' });
     await waitFor(() =>
-      expect(requests(fetchMock, 'POST', '/api/messages/2/speech')).toHaveLength(1),
+      expect(requests(fetchMock, 'POST', '/api/messages/2/speech')).toHaveLength(2),
     );
-    await waitFor(() => expect(play).toHaveBeenCalledTimes(2)); // unlock clip, then the message
+    const parts = requests(fetchMock, 'POST', '/api/messages/2/speech').map((r) =>
+      new URL(r.url).searchParams.get('part'),
+    );
+    expect(parts).toEqual(['0', '1']);
+    await waitFor(() => expect(play).toHaveBeenCalledTimes(3)); // unlock clip, then two parts
     // When it ends, the overlay goes away.
     await waitFor(() =>
       expect(screen.queryByRole('region', { name: 'Reading aloud' })).not.toBeInTheDocument(),
@@ -192,6 +197,7 @@ describe('SessionPage', () => {
     URL.revokeObjectURL = vi.fn();
     mockFetch({
       ...routes,
+      'GET /api/messages/2/speech/parts': { parts: 1, characters: [8] },
       'POST /api/messages/2/speech': () =>
         new Response(new Blob(['mp3']), { headers: { 'Content-Type': 'audio/mpeg' } }),
     });
