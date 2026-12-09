@@ -17,6 +17,12 @@ path as translation. The live testing cost about **$0.33** in total.
 
 ## Done since your last check-in
 
+- **Storyboard frames now come from OpenRouter (9 Dec):** Flux timed out from the Hetzner
+  server, so images now use an OpenRouter image model (default Gemini Nano Banana 3, about
+  $0.04 a frame; switch on the Models page, "Image"). Frames are rough pencil storyboard
+  sketches for your artist, not finished art. Black Forest Labs is no longer used; one bill.
+  The server runs `openrouter-images`.
+
 - **Brainstorm replies fixed (9 Dec):** the model sometimes wrote its answer and then repeated
   it as JSON; the app saved the raw text, read the JSON aloud and dropped the proposals. Fixed,
   and your two affected replies in project 6 (session 9) were repaired: their **4 proposals are
