@@ -23,6 +23,8 @@ logger = logging.getLogger(__name__)
 
 ASPECT_RATIOS = ("1:1", "4:3", "3:4", "16:9", "9:16", "3:2", "2:3", "21:9", "9:21")
 FAILED_STATUSES = {"Error", "Failed", "Request Moderated", "Content Moderated", "Task not found"}
+# A host that does not answer fails in 15 s, not the full read timeout.
+TIMEOUT = httpx.Timeout(60.0, connect=15.0)
 
 
 class FluxError(Exception):
@@ -89,25 +91,32 @@ class FluxClient:
         headers = {"x-key": key, "accept": "application/json"}
         model = self._settings.flux_model
 
+        step = "sending the request"
         try:
             async with httpx.AsyncClient(
-                base_url=self._settings.flux_base_url, timeout=60.0, transport=self._transport
+                base_url=self._settings.flux_base_url, timeout=TIMEOUT, transport=self._transport
             ) as http:
                 submitted = _json(await http.post(f"/{model}", json=body, headers=headers))
                 polling_url = submitted.get("polling_url")
                 if not polling_url:
                     raise FluxError("Flux did not return a polling URL")
-                result = await self._wait(http, str(polling_url), headers)
+                step = "waiting for the image"
+                result = await self._wait(
+                    http, str(polling_url), str(submitted.get("id") or ""), headers
+                )
                 sample = (result.get("result") or {}).get("sample")
                 if not sample:
                     raise FluxError("Flux returned no image")
+                step = "downloading the image"
                 download = await http.get(str(sample))
                 if download.is_error:
                     raise FluxError(f"Could not download the image ({download.status_code})")
         except httpx.TimeoutException as exc:
-            raise FluxError("Flux timed out") from exc
+            logger.warning("Flux timed out while %s: %r", step, exc)
+            raise FluxError(f"Flux timed out while {step}") from exc
         except httpx.HTTPError as exc:
-            raise FluxError(f"Could not reach Flux: {type(exc).__name__}") from exc
+            logger.warning("Flux failed while %s: %r", step, exc)
+            raise FluxError(f"Could not reach Flux while {step}: {type(exc).__name__}") from exc
 
         # BFL reports cost in credits (1 credit = $0.01) on newer accounts.
         credits = submitted.get("cost")
@@ -135,11 +144,28 @@ class FluxClient:
         )
 
     async def _wait(
-        self, http: httpx.AsyncClient, polling_url: str, headers: dict[str, str]
+        self, http: httpx.AsyncClient, polling_url: str, request_id: str, headers: dict[str, str]
     ) -> dict[str, Any]:
+        """Poll until Ready. BFL says to use the polling_url it returns; if that host cannot be
+        reached, fall back to get_result on the main API host (seen live: polling timed out)."""
+        logger.info("Flux polling %s", httpx.URL(polling_url).host)
+        fallback = f"{self._settings.flux_base_url}/get_result?id={request_id}"
         deadline = time.monotonic() + self._settings.flux_timeout_seconds
         while True:
-            data = _json(await http.get(polling_url, headers=headers))
+            try:
+                response = await http.get(polling_url, headers=headers)
+            except (httpx.ConnectError, httpx.ConnectTimeout) as exc:
+                if not request_id or polling_url == fallback:
+                    raise
+                logger.warning(
+                    "Flux polling host %s unreachable (%r); using %s",
+                    httpx.URL(polling_url).host,
+                    exc,
+                    fallback,
+                )
+                polling_url = fallback
+                continue
+            data = _json(response)
             status = data.get("status")
             if status == "Ready":
                 return data

@@ -16,7 +16,7 @@ from app.jobs.queue import get_queue
 from app.main import app
 from app.models import ImageVersion, UsageRecord
 from app.services import storyboard
-from app.services.flux import FluxClient, get_flux
+from app.services.flux import FluxClient, FluxError, get_flux
 from tests.conftest import FakeOpenRouter
 
 PNG = b"\x89PNG\r\n\x1a\nfake-image"
@@ -33,7 +33,10 @@ class FakeQueue:
 class FakeBFL:
     """Black Forest Labs: submit, one Pending poll, then Ready with a sample URL."""
 
-    def __init__(self, final_status: str = "Ready", cost: float | None = None):
+    def __init__(
+        self, final_status: str = "Ready", cost: float | None = None, poll_host_down: bool = False
+    ):
+        self.poll_host_down = poll_host_down
         self.final_status = final_status
         self.cost = cost
         self.submitted: list[dict[str, Any]] = []
@@ -47,7 +50,9 @@ class FakeBFL:
             if self.cost is not None:
                 body["cost"] = self.cost
             return httpx.Response(200, json=body)
-        if request.url.host == "poll.test":
+        if request.url.host == "poll.test" and self.poll_host_down:
+            raise httpx.ConnectTimeout("no answer", request=request)
+        if request.url.host == "poll.test" or request.url.path.endswith("/get_result"):
             self.polls += 1
             if self.polls == 1:
                 return httpx.Response(200, json={"id": "r1", "status": "Pending"})
@@ -347,6 +352,27 @@ async def test_delete_removes_the_file(
     assert (await client.delete(f"/api/images/{queued['id']}")).status_code == 204
     assert not path.exists()
     assert (await client.get(f"/api/panels/{panel}/images")).json() == []
+
+
+async def test_unreachable_polling_host_falls_back_to_the_main_api(
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    bfl = FakeBFL(poll_host_down=True)
+    async with session_factory() as session:
+        image = await bfl.client().generate(session, prompt="A harbor", aspect_ratio="4:3")
+    assert image.data == PNG
+    assert bfl.polls == 2  # Both polls went to api.bfl.ai/v1/get_result?id=r1.
+
+
+async def test_timeout_names_the_step(session_factory: async_sessionmaker[AsyncSession]) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ReadTimeout("slow", request=request)
+
+    settings = Settings(_env_file=None, flux_api_key=SecretStr("bfl-test-key"))
+    client = FluxClient(settings, transport=httpx.MockTransport(handler))
+    async with session_factory() as session:
+        with pytest.raises(FluxError, match="timed out while sending the request"):
+            await client.generate(session, prompt="A harbor", aspect_ratio="4:3")
 
 
 async def test_generate_without_flux_key_is_503(client: AsyncClient, queue: FakeQueue) -> None:
