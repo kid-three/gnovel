@@ -27,8 +27,16 @@ path as translation. The live testing cost about **$0.33** in total.
   linked notes (outline with who/where per scene, characters, places, world, a hub note) in
   a vault folder, updated within a minute of changes; your **My notes** part of each note is
   never touched. **Connected to your vault (9 Dec):** the notes are in
-  `Graphic Novel/Huitzil - Battlefield/`. Next Obsidian step: importing your edits and your
-  own notes back into the app as proposals.
+  `Graphic Novel/Huitzil - Battlefield/`.
+
+- **Import from Obsidian (9 Dec, branch `obsidian-import`):** Outline page → Obsidian →
+  **Import your notes** lists what you wrote: the My notes part of the app's notes, and your
+  own notes in `Graphic Novel/` (outside the app's project folders). New and changed notes
+  are ticked. **Import selected** sends them to the deep reasoning model, which turns them
+  into proposals in a session (accept or reject as usual) and asks about anything still
+  undecided, such as how Tezcat ties to onyxium. Each imported note then says so above the
+  marker, with the date, and notes it if you change it afterwards. Next Obsidian step:
+  aliases (hero/antihero) and richer links.
 
 - **Reordering the outline (9 Dec, branch `outline-reorder`):** every scene has ↑ ↓ (they
   cross into the previous or next part at the edges) and **Move…** (pick a part, then "At the

@@ -713,6 +713,46 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/projects/{project_id}/obsidian/notes': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Notes
+     * @description Notes that can be imported: My notes in this project's notes, and the author's own.
+     */
+    get: operations['list_notes_api_projects__project_id__obsidian_notes_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/projects/{project_id}/obsidian/import': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Import Notes
+     * @description Send the chosen notes to the deep reasoning model; its proposals arrive in a session.
+     */
+    post: operations['import_notes_api_projects__project_id__obsidian_import_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1082,6 +1122,11 @@ export interface components {
     MessageCreate: {
       /** Content */
       content: string;
+      /**
+       * Dictated
+       * @default false
+       */
+      dictated?: boolean;
     };
     /** MessageRead */
     MessageRead: {
@@ -1180,6 +1225,11 @@ export interface components {
        * @default []
        */
       panels?: components['schemas']['NewPanel'][];
+    };
+    /** ObsidianImportRequest */
+    ObsidianImportRequest: {
+      /** Paths */
+      paths: string[];
     };
     /** ObsidianSettings */
     ObsidianSettings: {
@@ -1443,7 +1493,7 @@ export interface components {
        * Channel
        * @enum {string}
        */
-      channel: 'text' | 'voice' | 'review' | 'import' | 'translate';
+      channel: 'text' | 'voice' | 'review' | 'import' | 'translate' | 'obsidian';
       /** Title */
       title: string;
       /**
@@ -1468,7 +1518,7 @@ export interface components {
        * Channel
        * @enum {string}
        */
-      channel: 'text' | 'voice' | 'review' | 'import' | 'translate';
+      channel: 'text' | 'voice' | 'review' | 'import' | 'translate' | 'obsidian';
       /** Title */
       title: string;
       /**
@@ -1723,6 +1773,21 @@ export interface components {
       input?: unknown;
       /** Context */
       ctx?: Record<string, never>;
+    };
+    /** VaultNoteRead */
+    VaultNoteRead: {
+      /** Path */
+      path: string;
+      /** Kind */
+      kind: string;
+      /** Status */
+      status: string;
+      /** Imported At */
+      imported_at: string | null;
+      /** Characters */
+      characters: number;
+      /** Preview */
+      preview: string;
     };
   };
   responses: never;
@@ -3364,6 +3429,72 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['ObsidianSyncResult'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  list_notes_api_projects__project_id__obsidian_notes_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['VaultNoteRead'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  import_notes_api_projects__project_id__obsidian_import_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ObsidianImportRequest'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SessionSummary'];
         };
       };
       /** @description Validation Error */

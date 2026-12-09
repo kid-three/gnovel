@@ -265,6 +265,25 @@ const ROUTES: Record<string, unknown> = {
     vault_path: 'Graphic Novel/Huitzil - Battlefield',
     synced_at: '2026-12-09T15:00:00Z',
   },
+  'GET /api/projects/3/obsidian/notes': [
+    {
+      path: 'Huitzil - Battlefield/huitzil battlefield.md',
+      kind: 'my_notes',
+      status: 'changed',
+      imported_at: '2026-12-09T15:00:00Z',
+      characters: 900,
+      preview:
+        'Huitzilopochtli, Quetzalcoatl, Tezcatlipoca and Xipe Totec: I want to integrate these into the novel. Tezcat can be tied to the origin of onyxium.',
+    },
+    {
+      path: 'EMP Onixyim overloaded crystals bombs.md',
+      kind: 'note',
+      status: 'new',
+      imported_at: null,
+      characters: 400,
+      preview: 'Overloaded crystals make an EMP that kills every circuit within a kilometre.',
+    },
+  ],
   'GET /api/projects/3/context': [
     {
       id: 5,

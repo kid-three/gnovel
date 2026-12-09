@@ -21,7 +21,7 @@ Every change the AI suggests to the story is a **proposal**. Nothing changes unt
 | **Storyboard studio** | Draws rough pencil storyboard frames (staging for a human artist, not final art) with an OpenRouter image model (default: Gemini Nano Banana 3, about $0.04 a frame). The utility model writes the English prompt from the panel and the characters and places it mentions. Edit a version by instruction (in English or Spanish), "match the previous panel" for consistent characters, and approve one version per panel. |
 | **Models** | Choose, in the app, which OpenRouter model each mode uses (live chat, deep reasoning, utility, image) from the options listed in `.env`. |
 | **Usage and costs** | Every external call is logged with its cost. Totals per day, task, service, model and session; a cost toast when a task finishes. |
-| **Obsidian** | Writes the outline (who and where per scene), characters, places and world as linked notes into a vault folder, within a minute of any change. Your own notes under "My notes" are never touched. Setup: `deploy/obsidian/README.md`. |
+| **Obsidian** | Writes the outline (who and where per scene), characters, places and world as linked notes into a vault folder, within a minute of any change. Your own notes under "My notes" are never touched. **Import your notes** sends what you wrote there, or in your own vault notes, to the deep model as proposals. Setup: `deploy/obsidian/README.md`. |
 | **Artist export** | A ZIP with a printable HTML script (with images), the script as Markdown, the story bible and every approved panel image, with dialogue in Spanish, English or both. |
 
 ## Architecture

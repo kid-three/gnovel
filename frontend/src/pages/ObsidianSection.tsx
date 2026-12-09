@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 
 import { api, unwrap } from '../api/client';
+import { ObsidianImport } from './ObsidianImport';
 
 /** Where the story is written in the Obsidian vault, and a button to write it now. */
 export function ObsidianSection({ projectId }: { projectId: number }) {
@@ -110,6 +111,7 @@ export function ObsidianSection({ projectId }: { projectId: number }) {
       {(save.isError || sync.isError) && (
         <p className="text-sm text-red-400">{(save.error ?? sync.error)?.message}</p>
       )}
+      {available && folder && <ObsidianImport key={folder} projectId={projectId} />}
     </section>
   );
 }

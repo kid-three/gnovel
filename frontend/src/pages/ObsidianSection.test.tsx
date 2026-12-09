@@ -41,6 +41,7 @@ describe('ObsidianSection', () => {
         unchanged: 4,
         status: { ...on, synced_at: '2026-12-09T15:00:00Z' },
       },
+      'GET /api/projects/3/obsidian/notes': [],
     });
     renderApp('/projects/3');
     const input = await screen.findByLabelText('Obsidian folder');
@@ -64,5 +65,52 @@ describe('ObsidianSection', () => {
     renderApp('/projects/3');
     expect(await screen.findByText(/not set up on the server yet/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Sync now' })).toBeDisabled();
+  });
+
+  it('lists the notes to import, new ones selected, and sends the chosen ones', async () => {
+    const sent: unknown[] = [];
+    mockFetch({
+      'GET /health': { status: 'ok' },
+      'GET /api/projects/3/outline': outline,
+      'GET /api/projects/3/context': [],
+      'GET /api/projects/3/obsidian': on,
+      'GET /api/projects/3/obsidian/notes': [
+        {
+          path: 'Huitzil - Battlefield/huitzil battlefield.md',
+          kind: 'my_notes',
+          status: 'new',
+          imported_at: null,
+          characters: 40,
+          preview: 'The four Tezcatlipocas.',
+        },
+        {
+          path: 'Onyxum.md',
+          kind: 'note',
+          status: 'imported',
+          imported_at: '2026-12-09T15:00:00Z',
+          characters: 20,
+          preview: 'Crystals that overload.',
+        },
+      ],
+      'POST /api/projects/3/obsidian/import': async (request: Request) => {
+        sent.push(await request.json());
+        return new Response(JSON.stringify({ detail: 'stop here' }), { status: 409 });
+      },
+    });
+    renderApp('/projects/3');
+    expect(await screen.findByText('The four Tezcatlipocas.')).toBeInTheDocument();
+    expect(screen.getByText('New')).toBeInTheDocument();
+    expect(screen.getByText('Imported')).toBeInTheDocument();
+    const [hub, onyxum] = screen.getAllByRole('checkbox');
+    expect(hub).toBeChecked();
+    expect(onyxum).not.toBeChecked();
+    fireEvent.click(onyxum!);
+    fireEvent.click(screen.getByRole('button', { name: 'Import 2 selected' }));
+    await waitFor(() =>
+      expect(sent).toEqual([
+        { paths: ['Huitzil - Battlefield/huitzil battlefield.md', 'Onyxum.md'] },
+      ]),
+    );
+    expect(await screen.findByText('stop here')).toBeInTheDocument();
   });
 });

@@ -18,6 +18,7 @@ const TASK_LABELS: Record<string, string> = {
   review: 'Chapter review',
   import: 'Import',
   translate: 'Translation',
+  obsidian: 'Obsidian import',
 };
 
 /** A deep task session whose result has not arrived yet (its last message is the request). */

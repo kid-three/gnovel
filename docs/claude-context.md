@@ -143,6 +143,14 @@ Last updated: 2026-12-01, end of build step 6.
   (compose profile `obsidian`, runs as root so it can rewrite root-written notes) maps
   `./vault` ↔ vault `Graphic Novel/`. Its config holds secrets: the author fills it
   (deploy/obsidian/README.md). Claude must not read CouchDB credentials, even inside containers.
+- **Obsidian import (Dec 2026, plan step 3):** `obsidian.list_notes` offers the author part
+  (below `MARKER`, minus the "## My notes" heading) of the project's notes, plus whole notes
+  anywhere in the vault dir outside other projects' folders; hidden folders and empty text are
+  skipped. `POST .../obsidian/import` starts deep task kind `obsidian` (session channel
+  `obsidian`; the first user message holds the notes, as for review the story goes in as
+  context) and records `obsidian_imports` (project, path, sha256 of the author text). The sync
+  writes an "imported on" line above the marker of imported project notes, plus "changed since"
+  when the hash differs. The author's own notes outside the project folder are never written.
 - **Unsorted bin (Dec 2026):** `chapters.is_unsorted` marks one hidden chapter per project
   (partial unique index; created lazily by `services.outline.unsorted_chapter`, position -1).
   `Project.chapters` filters it out via its primaryjoin, so every reading-order walk (export,
