@@ -20,6 +20,7 @@ export type ServerMessage =
   | { type: 'transcript'; text: string; final: boolean }
   | { type: 'processing'; text: string }
   | { type: 'turn'; turn: TurnResult }
+  | { type: 'dictation'; text: string; language: string }
   | { type: 'empty' }
   | { type: 'error'; message: string };
 
@@ -51,6 +52,7 @@ export function voiceReducer(state: VoiceState, action: VoiceAction): VoiceState
         case 'processing':
           return { ...state, status: 'thinking', transcript: message.text || state.transcript };
         case 'turn':
+        case 'dictation':
           return { ...state, status: 'ready', transcript: '' };
         case 'empty':
           return { ...state, status: 'ready', transcript: '', error: "I didn't catch that." };

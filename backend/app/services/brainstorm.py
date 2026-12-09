@@ -260,6 +260,11 @@ SPOKEN_NOTE = (
     "few short sentences, no lists or markdown.]"
 )
 
+DICTATED_NOTE = (
+    "\n\n[Some of this was dictated and transcribed automatically, so names may be "
+    "misheard: match them to the story bible.]"
+)
+
 
 async def run_turn(
     session: AsyncSession,
@@ -269,8 +274,12 @@ async def run_turn(
     session_log_id: int,
     user_text: str,
     channel: str = "text",
+    dictated: bool = False,
 ) -> tuple[BrainstormReply, ChatResult]:
-    prompt_text = user_text + SPOKEN_NOTE if channel == "voice" else user_text
+    if channel == "voice":
+        prompt_text = user_text + SPOKEN_NOTE
+    else:
+        prompt_text = user_text + DICTATED_NOTE if dictated else user_text
     messages = await build_messages(session, project_id, session_log_id, prompt_text)
     result = await client.chat(
         session,
@@ -348,6 +357,7 @@ async def take_turn(
     *,
     channel: str = "text",
     language: str = "",
+    dictated: bool = False,
 ) -> TurnResult:
     """Run one turn and save it: both messages, any proposals, the session title.
 
@@ -361,6 +371,7 @@ async def take_turn(
         session_log_id=log.id,
         user_text=text,
         channel=channel,
+        dictated=dictated,
     )
 
     user_message = SessionMessage(

@@ -40,6 +40,8 @@ class SessionDetail(SessionSummary):
 
 class MessageCreate(BaseModel):
     content: str = Field(min_length=1, max_length=10_000)
+    # Some of it was dictated (mic in the message box): names may be misheard.
+    dictated: bool = False
 
 
 class TurnResult(BaseModel):

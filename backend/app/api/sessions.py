@@ -79,7 +79,7 @@ async def send_message(
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Message is empty")
 
     try:
-        return await brainstorm.take_turn(session, openrouter, log, text)
+        return await brainstorm.take_turn(session, openrouter, log, text, dictated=data.dictated)
     except OpenRouterNotConfigured as exc:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(exc)) from exc
     except OpenRouterError as exc:

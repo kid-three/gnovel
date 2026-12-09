@@ -267,7 +267,7 @@ def _talk(session_id: int, script: list[str | bytes]) -> list[dict[str, Any]]:
         while True:
             message = ws.receive_json()
             received.append(message)
-            if message["type"] in ("turn", "empty", "error"):
+            if message["type"] in ("turn", "empty", "error", "dictation"):
                 return received
 
 
@@ -343,6 +343,61 @@ async def test_hands_free_ends_on_utterance_end(
     )
     assert messages[-1]["type"] == "turn"
     assert messages[-1]["turn"]["user_message"]["content"] == "Add a rooftop scene"
+
+
+async def test_dictate_listens_through_pauses_and_returns_text_without_a_turn(
+    client: AsyncClient,
+    fake_openrouter: FakeOpenRouter,
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    _, sid = await make_session(client)
+    live = FakeLive(
+        on_audio=[
+            results("Quiero que Ximena", final=True, lang="es"),
+            {"type": "UtteranceEnd"},  # A pause: dictation keeps listening.
+            results("pelee en Tepito", final=True, lang="es"),
+        ],
+        on_close=[{"type": "Metadata", "duration": 6.0}],
+    )
+    app.dependency_overrides[get_deepgram] = lambda: deepgram_client(live)
+    messages = await asyncio.to_thread(
+        _talk,
+        sid,
+        [
+            json.dumps({"type": "start", "mode": "dictate", "hands_free": True}),
+            b"\x00" * 320,
+            '{"type":"stop"}',
+        ],
+    )
+    assert messages[-1] == {
+        "type": "dictation",
+        "text": "Quiero que Ximena pelee en Tepito",
+        "language": "es",
+    }
+    assert fake_openrouter.requests == []  # Nothing is sent to the model.
+    # Dictation never asks Deepgram to end utterances on silence.
+    assert "utterance_end_ms" not in parse_qs(urlparse(live.urls[0]).query)
+    async with session_factory() as session:
+        records = list(await session.scalars(select(UsageRecord)))
+        stored = list(await session.scalars(select(SessionMessage)))
+    assert [(r.service, r.mode) for r in records] == [("deepgram", "stt")]
+    assert stored == []
+
+
+async def test_dictated_message_tells_the_model_names_may_be_misheard(
+    client: AsyncClient, fake_openrouter: FakeOpenRouter
+) -> None:
+    _, sid = await make_session(client)
+    fake_openrouter.reply(json.dumps({"reply": "Sure"}))
+    turn = (
+        await client.post(
+            f"/api/sessions/{sid}/messages", json={"content": "Ximena pelea", "dictated": True}
+        )
+    ).json()
+    prompt = fake_openrouter.requests[0]["messages"][-1]["content"]
+    assert "dictated" in prompt and "read aloud" not in prompt
+    assert turn["user_message"]["content"] == "Ximena pelea"
+    assert turn["user_message"]["channel"] == "text"
 
 
 async def test_silence_gives_empty_and_no_turn(

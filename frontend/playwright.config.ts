@@ -13,7 +13,16 @@ export default defineConfig({
   reporter: [['list']],
   use: { baseURL: `http://localhost:${PORT}`, trace: 'off' },
   projects: [
-    { name: 'phone-chromium', use: { ...devices['Pixel 7'] } },
+    {
+      name: 'phone-chromium',
+      use: {
+        ...devices['Pixel 7'],
+        // A fake microphone (a test tone) for the dictation test; no permission prompt.
+        launchOptions: {
+          args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'],
+        },
+      },
+    },
     { name: 'iphone-webkit', use: { ...devices['iPhone 15'] } },
     // iPhone SE (1st gen, 320 px wide): the narrowest screen, catches what does not fit.
     { name: 'iphone-se-webkit', use: { ...devices['iPhone SE'] } },

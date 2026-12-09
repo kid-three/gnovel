@@ -1,23 +1,17 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type FormEvent,
-  type KeyboardEvent,
-} from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { api, unwrap, type TurnResult } from '../api/client';
+import { Composer } from '../components/Composer';
 import { Markdown } from '../components/Markdown';
 import { ProposalCard } from '../components/ProposalCard';
 import { SpeechOverlay } from '../components/SpeechOverlay';
 import { Toast } from '../components/Toast';
 import { formatCost, useToast } from '../toast';
-import { VoicePanel } from '../components/VoicePanel';
 import { lastProjectId, rememberProject } from '../lastProject';
 import { outlineNames } from '../proposals';
+import { appendText } from '../voice/appendText';
 import { useVoice } from '../voice/useVoice';
 
 const TASK_LABELS: Record<string, string> = {
@@ -44,7 +38,8 @@ export function SessionPage() {
   const queryClient = useQueryClient();
   const [draft, setDraft] = useState('');
   const [lastTurn, setLastTurn] = useState<TurnResult | null>(null);
-  const [talking, setTalking] = useState(false);
+  // Whether any of the draft was dictated (the model is told names may be misheard).
+  const dictated = useRef(false);
   const bottomRef = useRef<HTMLDivElement>(null);
   const projectParams = { params: { path: { project_id: projectId } } };
 
@@ -119,16 +114,26 @@ export function SessionPage() {
   });
 
   const send = useMutation({
-    mutationFn: async ({ id, content }: { id: number; content: string }) =>
+    mutationFn: async ({
+      id,
+      content,
+      wasDictated,
+    }: {
+      id: number;
+      content: string;
+      wasDictated: boolean;
+    }) =>
       unwrap(
         await api.POST('/api/sessions/{session_id}/messages', {
           params: { path: { session_id: id } },
-          body: { content },
+          body: { content, dictated: wasDictated },
         }),
       ),
     onSuccess: (turn, { id }) => {
       setDraft('');
+      dictated.current = false;
       setLastTurn(turn);
+      if (speakRepliesRef.current) void speakRef.current(turn.assistant_message.id);
       queryClient.invalidateQueries({ queryKey: ['session', id] });
       queryClient.invalidateQueries({ queryKey: ['session-cost', id] });
       queryClient.invalidateQueries({ queryKey: ['sessions', projectId] });
@@ -143,6 +148,10 @@ export function SessionPage() {
       return (await createSession.mutateAsync()).id;
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []),
+    onDictation: (text) => {
+      dictated.current = true;
+      setDraft((current) => appendText(current, text));
+    },
     onTurn: (turn) => {
       setLastTurn(turn);
       queryClient.invalidateQueries({ queryKey: ['session'] });
@@ -151,6 +160,10 @@ export function SessionPage() {
     },
   });
   const closeVoice = voice.close;
+  const speakRef = useRef(voice.speak);
+  speakRef.current = voice.speak;
+  const speakRepliesRef = useRef(voice.speakReplies);
+  speakRepliesRef.current = voice.speakReplies;
   // A voice socket belongs to one session: close it when the author switches session
   // (not when the first session is created for it).
   const voiceSessionId = useRef(sessionId);
@@ -175,21 +188,14 @@ export function SessionPage() {
     },
   });
 
-  async function submit(event?: FormEvent) {
-    event?.preventDefault();
+  async function submit() {
     const content = draft.trim();
     if (!content || send.isPending) return;
+    // Unlock audio during the tap, so the reply can be read aloud when it arrives.
+    if (voice.speakReplies) voice.primeAudio();
     let id = sessionId;
     if (id === undefined) id = (await createSession.mutateAsync()).id;
-    send.mutate({ id, content });
-  }
-
-  function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
-    // Enter sends on a keyboard; Shift+Enter makes a new line.
-    if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
-      event.preventDefault();
-      void submit();
-    }
+    send.mutate({ id, content, wasDictated: dictated.current });
   }
 
   if (outline.isError)
@@ -237,17 +243,6 @@ export function SessionPage() {
               </option>
             ))}
           </select>
-          <button
-            type="button"
-            aria-pressed={talking}
-            onClick={() => {
-              if (talking) voice.close();
-              setTalking(!talking);
-            }}
-            className={`rounded-lg border px-3 py-1.5 text-sm ${talking ? 'border-amber-400 text-amber-400' : 'border-zinc-700'}`}
-          >
-            {talking ? 'Type' : 'Talk'}
-          </button>
           <button
             type="button"
             onClick={() => createSession.mutate()}
@@ -346,33 +341,18 @@ export function SessionPage() {
       {resolve.isError && <p className="text-sm text-red-400">{resolve.error.message}</p>}
       <div ref={bottomRef} />
 
-      {talking ? (
-        <div className="sticky bottom-[calc(2.75rem+env(safe-area-inset-bottom))] bg-zinc-900 py-3">
-          <VoicePanel voice={voice} />
-        </div>
-      ) : (
-        <form
-          onSubmit={submit}
-          className="sticky bottom-[calc(2.75rem+env(safe-area-inset-bottom))] flex items-end gap-2 bg-zinc-900 py-2"
-        >
-          <textarea
-            aria-label="Message"
-            value={draft}
-            onChange={(event) => setDraft(event.target.value)}
-            onKeyDown={onKeyDown}
-            rows={2}
-            placeholder="What are you thinking about?"
-            className="min-w-0 flex-1 resize-none rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2 text-sm placeholder:text-zinc-500 focus:border-amber-400 focus:outline-none"
-          />
-          <button
-            type="submit"
-            disabled={send.isPending || !draft.trim()}
-            className="rounded-lg bg-amber-500 px-4 py-2 text-sm font-medium text-zinc-900 disabled:opacity-40"
-          >
-            Send
-          </button>
-        </form>
-      )}
+      <div className="sticky bottom-[calc(2.75rem+env(safe-area-inset-bottom))] bg-zinc-900 py-2">
+        <Composer
+          draft={draft}
+          setDraft={(text) => {
+            setDraft(text);
+            if (!text.trim()) dictated.current = false;
+          }}
+          onSend={() => void submit()}
+          sending={send.isPending || createSession.isPending}
+          voice={voice}
+        />
+      </div>
       <SpeechOverlay
         speech={voice.speech}
         onPause={voice.pauseSpeech}

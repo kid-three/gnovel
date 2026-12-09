@@ -9,17 +9,34 @@ type Options = {
   /** The session to talk in; creates one when there is none yet. */
   ensureSession: () => Promise<number>;
   onTurn: (turn: TurnResult) => void;
+  /** Dictation finished: the words, for the message box. */
+  onDictation?: (text: string) => void;
 };
+
+const SPEAK_KEY = 'gnovel:speakReplies';
 
 function socketUrl(sessionId: number) {
   const scheme = window.location.protocol === 'https:' ? 'wss' : 'ws';
   return `${scheme}://${window.location.host}/ws/sessions/${sessionId}/voice`;
 }
 
-export function useVoice({ ensureSession, onTurn }: Options) {
+export function useVoice({ ensureSession, onTurn, onDictation }: Options) {
   const [state, dispatch] = useReducer(voiceReducer, initialVoiceState);
   const [handsFree, setHandsFreeState] = useState(false);
-  const [speakReplies, setSpeakReplies] = useState(true);
+  const [speakReplies, setSpeakRepliesState] = useState(
+    () => localStorage.getItem(SPEAK_KEY) === 'true',
+  );
+  const setSpeakReplies = useCallback((on: boolean) => {
+    localStorage.setItem(SPEAK_KEY, String(on));
+    setSpeakRepliesState(on);
+  }, []);
+  // Dictating into the message box (as opposed to a spoken turn).
+  const [dictating, setDictatingState] = useState(false);
+  const dictatingRef = useRef(false);
+  const setDictating = (on: boolean) => {
+    dictatingRef.current = on;
+    setDictatingState(on);
+  };
 
   const socket = useRef<WebSocket | null>(null);
   const context = useRef<AudioContext | null>(null);
@@ -37,16 +54,21 @@ export function useVoice({ ensureSession, onTurn }: Options) {
   const speakRef = useRef(true);
   const onTurnRef = useRef(onTurn);
   onTurnRef.current = onTurn;
+  const onDictationRef = useRef(onDictation);
+  onDictationRef.current = onDictation;
   speakRef.current = speakReplies;
 
-  const talk = useCallback(() => {
-    const ws = socket.current;
-    if (!ws || ws.readyState !== WebSocket.OPEN) return;
-    stopSpeech();
-    dispatch({ type: 'status', status: 'starting' });
-    ws.send(JSON.stringify({ type: 'start', hands_free: handsFreeRef.current }));
-    sending.current = true;
-  }, [stopSpeech]);
+  const talk = useCallback(
+    (mode: 'talk' | 'dictate' = 'talk') => {
+      const ws = socket.current;
+      if (!ws || ws.readyState !== WebSocket.OPEN) return;
+      stopSpeech();
+      dispatch({ type: 'status', status: 'starting' });
+      ws.send(JSON.stringify({ type: 'start', hands_free: handsFreeRef.current, mode }));
+      sending.current = true;
+    },
+    [stopSpeech],
+  );
 
   const stopTalking = useCallback(() => {
     if (!sending.current) return;
@@ -56,6 +78,8 @@ export function useVoice({ ensureSession, onTurn }: Options) {
 
   const close = useCallback(() => {
     sending.current = false;
+    dictatingRef.current = false;
+    setDictatingState(false);
     socket.current?.close();
     socket.current = null;
     stream.current?.getTracks().forEach((track) => track.stop());
@@ -70,11 +94,25 @@ export function useVoice({ ensureSession, onTurn }: Options) {
     async (message: ServerMessage) => {
       if (message.type === 'processing' || message.type === 'error') sending.current = false;
       dispatch({ type: 'server', message });
+      if (dictatingRef.current && ['dictation', 'empty', 'error'].includes(message.type)) {
+        if (message.type === 'dictation') onDictationRef.current?.(message.text);
+        // Release the microphone until the next dictation.
+        socket.current?.close();
+        socket.current = null;
+        stream.current?.getTracks().forEach((track) => track.stop());
+        stream.current = null;
+        void context.current?.close();
+        context.current = null;
+        setDictating(false);
+        dispatch({ type: 'status', status: 'off' });
+        return;
+      }
       if (message.type === 'empty' && handsFreeRef.current) return talk();
       if (message.type !== 'turn') return;
 
       onTurnRef.current(message.turn);
-      if (speakRef.current && audio.current) {
+      // Hands-free always answers aloud; otherwise only with "Read replies aloud".
+      if ((speakRef.current || handsFreeRef.current) && audio.current) {
         dispatch({ type: 'status', status: 'speaking' });
         try {
           await playMessage(message.turn.assistant_message.id);
@@ -89,59 +127,63 @@ export function useVoice({ ensureSession, onTurn }: Options) {
   );
 
   /** Open the microphone and the socket. Call from a tap (browsers require a gesture). */
-  const open = useCallback(async () => {
-    if (socket.current) return;
-    dispatch({ type: 'status', status: 'connecting' });
-    try {
-      stopSpeech();
-      audio.current ??= new Audio();
-      audio.current.src = SILENCE;
-      void audio.current.play().catch(() => undefined);
+  const open = useCallback(
+    async (then: 'talk' | 'dictate' | null = null) => {
+      if (socket.current) return;
+      dispatch({ type: 'status', status: 'connecting' });
+      try {
+        stopSpeech();
+        audio.current ??= new Audio();
+        audio.current.src = SILENCE;
+        void audio.current.play().catch(() => undefined);
 
-      const sessionId = await ensureSession();
-      const media = await navigator.mediaDevices.getUserMedia({
-        audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
-      });
-      stream.current = media;
-      const ctx = new AudioContext();
-      context.current = ctx;
-      const workletUrl = pcmWorkletUrl();
-      await ctx.audioWorklet.addModule(workletUrl);
-      URL.revokeObjectURL(workletUrl);
-      const node = new AudioWorkletNode(ctx, 'pcm-16k');
-      node.port.onmessage = (event: MessageEvent<ArrayBuffer>) => {
-        const ws = socket.current;
-        if (sending.current && ws?.readyState === WebSocket.OPEN) ws.send(event.data);
-      };
-      ctx.createMediaStreamSource(media).connect(node);
+        const sessionId = await ensureSession();
+        const media = await navigator.mediaDevices.getUserMedia({
+          audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
+        });
+        stream.current = media;
+        const ctx = new AudioContext();
+        context.current = ctx;
+        const workletUrl = pcmWorkletUrl();
+        await ctx.audioWorklet.addModule(workletUrl);
+        URL.revokeObjectURL(workletUrl);
+        const node = new AudioWorkletNode(ctx, 'pcm-16k');
+        node.port.onmessage = (event: MessageEvent<ArrayBuffer>) => {
+          const ws = socket.current;
+          if (sending.current && ws?.readyState === WebSocket.OPEN) ws.send(event.data);
+        };
+        ctx.createMediaStreamSource(media).connect(node);
 
-      const ws = new WebSocket(socketUrl(sessionId));
-      ws.binaryType = 'arraybuffer';
-      socket.current = ws;
-      ws.onmessage = (event) => {
-        if (typeof event.data === 'string') void handleMessage(JSON.parse(event.data));
-      };
-      ws.onclose = () => {
-        if (socket.current === ws) {
-          close();
-          dispatch({ type: 'fail', error: 'Voice connection closed.' });
-        }
-      };
-      await new Promise<void>((resolve, reject) => {
-        ws.onopen = () => resolve();
-        ws.onerror = () => reject(new Error('Could not connect to the voice server.'));
-      });
-      dispatch({ type: 'status', status: 'ready' });
-      if (handsFreeRef.current) talk();
-    } catch (error) {
-      close();
-      const message =
-        error instanceof DOMException && error.name === 'NotAllowedError'
-          ? 'Microphone permission was denied.'
-          : String(error instanceof Error ? error.message : error);
-      dispatch({ type: 'fail', error: message });
-    }
-  }, [ensureSession, handleMessage, close, talk, stopSpeech]);
+        const ws = new WebSocket(socketUrl(sessionId));
+        ws.binaryType = 'arraybuffer';
+        socket.current = ws;
+        ws.onmessage = (event) => {
+          if (typeof event.data === 'string') void handleMessage(JSON.parse(event.data));
+        };
+        ws.onclose = () => {
+          if (socket.current === ws) {
+            close();
+            dispatch({ type: 'fail', error: 'Voice connection closed.' });
+          }
+        };
+        await new Promise<void>((resolve, reject) => {
+          ws.onopen = () => resolve();
+          ws.onerror = () => reject(new Error('Could not connect to the voice server.'));
+        });
+        dispatch({ type: 'status', status: 'ready' });
+        if (then === 'dictate') talk('dictate');
+        else if (then === 'talk' || handsFreeRef.current) talk();
+      } catch (error) {
+        close();
+        const message =
+          error instanceof DOMException && error.name === 'NotAllowedError'
+            ? 'Microphone permission was denied.'
+            : String(error instanceof Error ? error.message : error);
+        dispatch({ type: 'fail', error: message });
+      }
+    },
+    [ensureSession, handleMessage, close, talk, stopSpeech],
+  );
 
   const setHandsFree = useCallback(
     (on: boolean) => {
@@ -152,6 +194,21 @@ export function useVoice({ ensureSession, onTurn }: Options) {
     },
     [state.status, talk, stopTalking],
   );
+
+  /** Start dictating into the message box (opens the microphone). Call from a tap. */
+  const dictate = useCallback(() => {
+    if (dictatingRef.current) return;
+    setDictating(true);
+    if (socket.current && state.status === 'ready') talk('dictate');
+    else void open('dictate');
+  }, [open, talk, state.status]);
+
+  /** Unlock audio playback from a tap, so a reply can be read aloud when it arrives. */
+  const primeAudio = useCallback(() => {
+    audio.current ??= new Audio();
+    audio.current.src = SILENCE;
+    void audio.current.play().catch(() => undefined);
+  }, []);
 
   /** Read any message aloud (the speaker button). */
   const speak = useCallback(
@@ -171,6 +228,9 @@ export function useVoice({ ensureSession, onTurn }: Options) {
     ...state,
     handsFree,
     speakReplies,
+    dictating,
+    dictate,
+    primeAudio,
     open,
     close,
     talk,

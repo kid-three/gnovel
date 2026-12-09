@@ -101,7 +101,7 @@ describe('SessionPage', () => {
 
     expect(await screen.findByText('Last reply $0.0031 · test/live-chat')).toBeInTheDocument();
     const [post] = requests(fetchMock, 'POST', '/api/sessions/7/messages');
-    expect(await post!.json()).toEqual({ content: 'More' });
+    expect(await post!.json()).toEqual({ content: 'More', dictated: false });
   });
 
   it('creates a session on the first message when there is none', async () => {
@@ -124,15 +124,13 @@ describe('SessionPage', () => {
     expect(requests(fetchMock, 'POST', '/api/projects/3/sessions')).toHaveLength(1);
   });
 
-  it('switches to voice mode and explains when the mic is unavailable', async () => {
+  it('explains when dictation is unavailable, and typing still works', async () => {
     mockFetch(routes);
     renderApp('/projects/3/session');
     await screen.findByText('A storm.');
-    fireEvent.click(screen.getByRole('button', { name: 'Talk' }));
     // jsdom has no microphone or secure context, like a plain-HTTP phone browser.
-    expect(await screen.findByText(/Voice needs a secure \(HTTPS\) address/)).toBeInTheDocument();
-    expect(screen.queryByLabelText('Message')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Type' }));
+    expect(screen.getByText(/Dictation needs the app’s HTTPS address/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Dictate' })).not.toBeInTheDocument();
     expect(screen.getByLabelText('Message')).toBeInTheDocument();
   });
 

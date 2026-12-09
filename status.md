@@ -17,6 +17,18 @@ path as translation. The live testing cost about **$0.33** in total.
 
 ## Done since your last check-in
 
+- **Dictation in the message box (9 Dec, branch `dictation-composer`):** like the Claude app.
+  Tap the mic and talk as long as you like, pauses included; your words appear in the box.
+  Tap ✓, edit or type, dictate more, and only **Send** sends. Below the box: **Read replies
+  aloud** (remembered) and **Hands-free conversation** (the old automatic back-and-forth, for
+  when you want it). The Talk/Type switch and the big talk button are gone.
+
+- **Obsidian export, app side (9 Dec, live):** Outline page → **Obsidian**: the story as
+  linked notes (outline with who/where per scene, characters, places, world, a hub note) in
+  a vault folder, updated within a minute of changes; your **My notes** part of each note is
+  never touched. Waiting on you: the bridge setup in `deploy/obsidian/README.md` (backup,
+  test copy, secrets), then I can help check it.
+
 - **Reordering the outline (9 Dec, branch `outline-reorder`):** every scene has ↑ ↓ (they
   cross into the previous or next part at the edges) and **Move…** (pick a part, then "At the
   start", "After …" or "At the end"). Parts and scenes collapse; **Titles only**, **Collapse
