@@ -48,8 +48,8 @@ class UsageRecord(Base):
     session_log_id: Mapped[int | None] = mapped_column(
         ForeignKey("session_logs.id", ondelete="SET NULL"), index=True
     )
-    service: Mapped[str] = mapped_column(String(50))  # deepgram | openrouter | flux
-    # OpenRouter: live_chat | deep_reasoning | utility. Deepgram: stt | tts. Flux: image.
+    service: Mapped[str] = mapped_column(String(50))  # deepgram | openrouter; old rows: flux
+    # OpenRouter: live_chat | deep_reasoning | utility | image. Deepgram: stt | tts.
     mode: Mapped[str | None] = mapped_column(String(50))
     model: Mapped[str | None] = mapped_column(String(200))
     task: Mapped[str | None] = mapped_column(String(100))

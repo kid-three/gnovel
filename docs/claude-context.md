@@ -94,10 +94,20 @@ Last updated: 2026-12-01, end of build step 6.
   retries without keyterms on a 400 anyway. `aura-2-celeste-es` (Spanish) and
   `aura-2-thalia-en` both work. Synthetic TTS audio fed back to STT transcribes imperfectly;
   real voices should do better.
-- **Flux Kontext (BFL):** `POST {base}/flux-kontext-pro` with header `x-key`, then poll
-  `polling_url` until `status == "Ready"`, then download `result.sample` (a signed URL, no auth).
-  About 5 s per image, $0.04. Flux treats "no text" as a request for text: prompts describe signs
-  as blank instead, and `storyboard.clean_prompt` strips "no text/captions…" sentences.
+- **Images via OpenRouter (Dec 2026, replaced Flux/BFL):** BFL assigns each job to a regional
+  cluster after accepting (and billing) it; `api.us7.bfl.ai` was unreachable from Hetzner, so
+  renders timed out. Now `OpenRouterClient.generate_image`: one synchronous
+  `POST /chat/completions` with `modalities: ["image","text"]`, `image_config.aspect_ratio`, and a
+  reference image as an `image_url` data-URL content part. The image comes back in
+  `choices[0].message.images[0].image_url.url` (data URL, JPEG for Gemini 3 models), cost in
+  `usage.cost`. Mode "image" (default `google/gemini-nano-banana-3`, ~$0.038/frame; alternatives
+  flash-lite-image ~$0.034, 2.5-flash-image ~$0.039) is switchable on the Models page. No seed.
+  A reply without an image is still billed: it records a UsageRecord with images=0.
+- **Image prompts:** models treat "no text" as a request for text: prompts describe signs as
+  blank, and `storyboard.clean_prompt` strips "no text/captions…" sentences. Gemini draws empty
+  balloons when asked to "leave room for balloons": ask for plain empty sky in the top third.
+  Frames are rough pencil storyboard sketches (`STORYBOARD_STYLE`, added in code); the bible's
+  style notes are for the human artist and are not sent.
 - **Deepgram reports:** `GET /v1/projects/{id}/usage/breakdown` works with the current key
   (hours, tts_characters, requests). `billing/breakdown` and `balances` return 403: they need
   the `billing:read` scope (Admin/Owner key). `GET /api/usage/deepgram` uses both and degrades.
@@ -119,8 +129,8 @@ Last updated: 2026-12-01, end of build step 6.
 - Deep tasks (review, import, translate) are sessions with `channel` set to the task. The request
   is the user message, the worker adds the assistant message and proposals. "Pending" means the
   last message is the user's (no extra column).
-- Usage: `UsageRecord` gained `session_log_id` and `characters` (TTS). Deepgram and Flux costs are
-  computed from config prices (Flux uses BFL's reported `cost` in credits when present).
+- Usage: `UsageRecord` gained `session_log_id` and `characters` (TTS). Deepgram costs are
+  computed from config prices. Old rows with service "flux" are from before the switch.
 
 ## Data model additions since step 2
 

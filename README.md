@@ -18,8 +18,8 @@ Every change the AI suggests to the story is a **proposal**. Nothing changes unt
 | **Voice** | Tap or hold to talk, or go hands-free. Deepgram Nova-3 transcribes English and Spanish (even mixed in one sentence), using your character and place names as hints. Replies are read aloud with an English or a Spanish voice. |
 | **Chapter review** | The deep-reasoning model reviews a chapter (pacing, continuity, character consistency, how drawable each panel is, natural dialogue) and proposes fixes. |
 | **Translation** | Translates a chapter's dialogue into English for the English edition. Names stay in Spanish and the Mexican flavour is kept. Lands as proposals you accept line by line. |
-| **Storyboard studio** | Generates panel images with Flux Kontext. The utility model writes the English prompt from the panel, the characters it mentions and your style notes. Edit a version by instruction (in English or Spanish), "match the previous panel" for consistent characters, and approve one version per panel. |
-| **Models** | Choose, in the app, which OpenRouter model each mode uses (live chat, deep reasoning, utility) from the options listed in `.env`. |
+| **Storyboard studio** | Draws rough pencil storyboard frames (staging for a human artist, not final art) with an OpenRouter image model (default: Gemini Nano Banana 3, about $0.04 a frame). The utility model writes the English prompt from the panel and the characters and places it mentions. Edit a version by instruction (in English or Spanish), "match the previous panel" for consistent characters, and approve one version per panel. |
+| **Models** | Choose, in the app, which OpenRouter model each mode uses (live chat, deep reasoning, utility, image) from the options listed in `.env`. |
 | **Usage and costs** | Every external call is logged with its cost. Totals per day, task, service, model and session; a cost toast when a task finishes. |
 | **Artist export** | A ZIP with a printable HTML script (with images), the script as Markdown, the story bible and every approved panel image, with dialogue in Spanish, English or both. |
 
@@ -29,13 +29,13 @@ Every change the AI suggests to the story is a **proposal**. Nothing changes unt
 browser (React PWA) ── /api, /ws, /media ──▶ backend (FastAPI) ──▶ Postgres
                                               │   │                Redis ◀── worker (ARQ)
                                               │   └─ Deepgram (speech to text, text to speech)
-                                              └───── OpenRouter (LLMs)   Flux Kontext (images, from the worker)
+                                              └───── OpenRouter (LLMs; images from the worker)
 ```
 
 - **backend/**: Python 3.12, FastAPI, SQLAlchemy 2 (async) + Alembic, Postgres 16, httpx, websockets.
 - **worker**: the same backend image running ARQ. It renders images and runs the long deep-reasoning tasks (review, import, translation).
 - **frontend/**: React 19, Vite, TypeScript, Tailwind, TanStack Query, vite-plugin-pwa. API types are generated from the backend's OpenAPI schema.
-- **External services**: Deepgram (Nova-3 STT, Aura-2 TTS), OpenRouter (all LLM calls), Black Forest Labs Flux Kontext (images). API keys live only in the backend `.env`; the browser only talks to our backend.
+- **External services**: Deepgram (Nova-3 STT, Aura-2 TTS), OpenRouter (all LLM calls and storyboard images). API keys live only in the backend `.env`; the browser only talks to our backend.
 - Each external call goes through a service wrapper in `backend/app/services/` that records a `UsageRecord`.
 
 ### Model modes
@@ -82,7 +82,6 @@ Tailscale: see [docs/deploy.md](docs/deploy.md).
 | `DEEPGRAM_API_KEY` | https://console.deepgram.com |
 | `DEEPGRAM_PROJECT_ID` | the Deepgram console (optional: the Usage page compares with Deepgram's own report) |
 | `OPENROUTER_API_KEY` | https://openrouter.ai/settings/keys |
-| `FLUX_API_KEY` | https://api.bfl.ai (docs: https://docs.bfl.ai) |
 
 ## Development
 
@@ -112,7 +111,7 @@ the models and migrations disagree.
 ```
 backend/app/
   api/        routes: projects, outline, context, sessions, proposals, voice, images, tasks, usage, models
-  services/   openrouter, deepgram, flux, brainstorm, proposals, storyboard, deep_tasks, export, documents, usage
+  services/   openrouter, deepgram, brainstorm, proposals, storyboard, deep_tasks, export, documents, usage
   jobs/       ARQ worker (render_image, run_deep_task) and the queue wrapper
   models/     SQLAlchemy models        schemas/  Pydantic request/response models
 frontend/src/

@@ -1,7 +1,7 @@
 # Backend (FastAPI)
 
 - Python 3.12, managed with uv. Lint and format with ruff. Type-check with mypy.
-- Layout: app/api (routers), app/services (deepgram, openrouter, flux, usage),
+- Layout: app/api (routers), app/services (deepgram, openrouter, usage),
   app/models (SQLAlchemy), app/schemas (Pydantic v2), app/jobs (ARQ tasks).
 - Async everywhere. Use httpx.AsyncClient for external APIs.
 - WebSocket /ws/voice: browser audio in, proxied to Deepgram streaming; transcripts

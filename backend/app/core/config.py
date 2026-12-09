@@ -21,7 +21,6 @@ class Settings(BaseSettings):
 
     deepgram_api_key: SecretStr | None = None
     openrouter_api_key: SecretStr | None = None
-    flux_api_key: SecretStr | None = None
 
     deepgram_base_url: str = "https://api.deepgram.com/v1"
     # Project id (console URL or Settings): lets the Usage page read Deepgram's own usage report.
@@ -38,13 +37,6 @@ class Settings(BaseSettings):
     deepgram_stt_cost_per_minute: float = 0.0092
     deepgram_tts_cost_per_1k_chars: float = 0.030
 
-    flux_base_url: str = "https://api.bfl.ai/v1"
-    flux_model: str = "flux-kontext-pro"
-    # Used when Black Forest Labs does not report a cost: kontext-pro is $0.04 an image.
-    flux_cost_per_image_usd: float = 0.04
-    flux_poll_seconds: float = 1.5
-    flux_timeout_seconds: float = 300.0
-
     # Generated images live here; served at /media.
     media_dir: str = "/app/media"
 
@@ -55,12 +47,18 @@ class Settings(BaseSettings):
     openrouter_model_live_chat: str = ""
     openrouter_model_deep_reasoning: str = ""
     openrouter_model_utility: str = ""
+    # Storyboard frames. Image models answer in one call (no polling) and report their cost.
+    openrouter_model_image: str = "google/gemini-nano-banana-3"
 
     # Other models the author may switch to in the app, per mode (comma-separated).
     # The model above stays the default; the app stores which one is active.
     openrouter_alternatives_live_chat: Annotated[list[str], NoDecode] = []
     openrouter_alternatives_deep_reasoning: Annotated[list[str], NoDecode] = []
     openrouter_alternatives_utility: Annotated[list[str], NoDecode] = []
+    openrouter_alternatives_image: Annotated[list[str], NoDecode] = [
+        "google/gemini-3.1-flash-lite-image",
+        "google/gemini-2.5-flash-image",
+    ]
 
     # Comma-separated in the environment, e.g. CORS_ORIGINS=http://a,http://b
     cors_origins: Annotated[list[str], NoDecode] = ["http://localhost:5173"]
@@ -70,6 +68,7 @@ class Settings(BaseSettings):
         "openrouter_alternatives_live_chat",
         "openrouter_alternatives_deep_reasoning",
         "openrouter_alternatives_utility",
+        "openrouter_alternatives_image",
         mode="before",
     )
     @classmethod

@@ -18,19 +18,18 @@ from app.schemas.images import (
     ImageVersionRead,
 )
 from app.services import storyboard
-from app.services.flux import FluxClient, get_flux
-from app.services.openrouter import OpenRouterError, OpenRouterNotConfigured
+from app.services.openrouter import OpenRouterClient, OpenRouterError, OpenRouterNotConfigured
 
 router = APIRouter(prefix="/api", tags=["images"])
 
 QueueDep = Annotated[JobQueue, Depends(get_queue)]
-FluxDep = Annotated[FluxClient, Depends(get_flux)]
 
 
-def _require_flux(flux: FluxClient) -> None:
-    if not flux.configured:
+async def _require_image_model(session: SessionDep, openrouter: OpenRouterClient) -> None:
+    if not await openrouter.configured_for(session, "image"):
         raise HTTPException(
-            status.HTTP_503_SERVICE_UNAVAILABLE, "Flux API key is not set (FLUX_API_KEY)"
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            "Images need OPENROUTER_API_KEY and an image model (OPENROUTER_MODEL_IMAGE)",
         )
 
 
@@ -84,10 +83,14 @@ async def draft_prompt(
     status_code=status.HTTP_202_ACCEPTED,
 )
 async def generate_image(
-    panel_id: int, data: GenerateImage, session: SessionDep, queue: QueueDep, flux: FluxDep
+    panel_id: int,
+    data: GenerateImage,
+    session: SessionDep,
+    queue: QueueDep,
+    openrouter: OpenRouterDep,
 ) -> ImageVersion:
     panel = await get_or_404(session, Panel, panel_id)
-    _require_flux(flux)
+    await _require_image_model(session, openrouter)
     source_id = None
     if data.reference == "previous_panel":
         reference = await storyboard.previous_approved(session, panel)
@@ -115,10 +118,14 @@ async def generate_image(
     status_code=status.HTTP_202_ACCEPTED,
 )
 async def edit_image(
-    version_id: int, data: EditImage, session: SessionDep, queue: QueueDep, flux: FluxDep
+    version_id: int,
+    data: EditImage,
+    session: SessionDep,
+    queue: QueueDep,
+    openrouter: OpenRouterDep,
 ) -> ImageVersion:
     source = await get_or_404(session, ImageVersion, version_id)
-    _require_flux(flux)
+    await _require_image_model(session, openrouter)
     if source.status != "ready":
         raise HTTPException(status.HTTP_409_CONFLICT, "Only a finished image can be edited")
     version = await storyboard.create_version(

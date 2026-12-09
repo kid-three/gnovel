@@ -9,6 +9,7 @@ const modeInfo: Record<ModeModels['mode'], { label: string; description: string 
     description: 'Story bible work and chapter reviews.',
   },
   utility: { label: 'Utility', description: 'Transcript cleanup and image prompts.' },
+  image: { label: 'Image', description: 'Rough storyboard frames, about $0.04 each.' },
 };
 
 export function ModelsPage() {

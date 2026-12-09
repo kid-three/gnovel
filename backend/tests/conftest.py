@@ -63,7 +63,7 @@ def no_real_service_config(monkeypatch: pytest.MonkeyPatch) -> None:
     """Hide real API keys and model settings (e.g. from the container's .env) from tests,
     so no test can reach a paid service by accident."""
     for name in list(os.environ):
-        if name.startswith(("OPENROUTER_", "DEEPGRAM_", "FLUX_")):
+        if name.startswith(("OPENROUTER_", "DEEPGRAM_")):
             monkeypatch.delenv(name)
 
 

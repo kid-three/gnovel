@@ -1034,7 +1034,7 @@ export interface components {
        * Mode
        * @enum {string}
        */
-      mode: 'live_chat' | 'deep_reasoning' | 'utility';
+      mode: 'live_chat' | 'deep_reasoning' | 'utility' | 'image';
       /** Active */
       active: string;
       /** Default */
@@ -2564,7 +2564,7 @@ export interface operations {
       query?: never;
       header?: never;
       path: {
-        mode: 'live_chat' | 'deep_reasoning' | 'utility';
+        mode: 'live_chat' | 'deep_reasoning' | 'utility' | 'image';
       };
       cookie?: never;
     };

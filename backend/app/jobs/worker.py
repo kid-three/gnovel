@@ -11,7 +11,6 @@ from app.core.config import get_settings
 from app.db.session import get_sessionmaker
 from app.models import ImageVersion
 from app.services import deep_tasks, storyboard
-from app.services.flux import get_flux
 from app.services.openrouter import get_openrouter
 
 logger = logging.getLogger(__name__)
@@ -20,7 +19,7 @@ logger = logging.getLogger(__name__)
 async def render_image(ctx: dict[str, Any], version_id: int) -> str:
     async with get_sessionmaker()() as session:
         version = await storyboard.render_version(
-            session, get_flux(), get_openrouter(), version_id, Path(get_settings().media_dir)
+            session, get_openrouter(), version_id, Path(get_settings().media_dir)
         )
         return version.status
 

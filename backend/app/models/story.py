@@ -102,7 +102,7 @@ class ImageVersion(TimestampMixin, Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     panel_id: Mapped[int] = mapped_column(ForeignKey("panels.id", ondelete="CASCADE"), index=True)
     version: Mapped[int] = mapped_column(Integer)
-    prompt: Mapped[str] = mapped_column(Text)  # English prompt sent to Flux
+    prompt: Mapped[str] = mapped_column(Text)  # English prompt sent to the image model
     image_path: Mapped[str] = mapped_column(String(500))  # relative to media_dir; "" until ready
     is_approved: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
     status: Mapped[str] = mapped_column(

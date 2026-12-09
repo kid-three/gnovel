@@ -35,7 +35,7 @@ async def test_list_models_shows_default_first_without_repeats(client: AsyncClie
     response = await client.get("/api/models")
     assert response.status_code == 200
     by_mode = {m["mode"]: m for m in response.json()}
-    assert list(by_mode) == ["live_chat", "deep_reasoning", "utility"]
+    assert list(by_mode) == ["live_chat", "deep_reasoning", "utility", "image"]
     assert by_mode["live_chat"] == {
         "mode": "live_chat",
         "active": "a/live",

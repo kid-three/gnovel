@@ -136,9 +136,9 @@ If something fails, the error message is shown in the page. The backend log help
   any new images (`backups/media/`, kept even if you delete them in the app). Copy the
   `backups/` folder off kserv now and then. Restore images by copying `backups/media/` back into
   the `gnovel_media` volume.
-- **Image text:** Flux sometimes paints fake lettering on signs even though prompts ask for blank
+- **Image text:** the image model sometimes paints fake lettering on signs even though prompts ask for blank
   signs. Use **Edit** ("remove the text on the signs") or regenerate.
-- **Character consistency:** Flux Kontext takes one reference image. **Match previous panel** uses
+- **Character consistency:** the image model gets one reference image. **Match previous panel** uses
   the nearest earlier approved panel. Consistency is good but not perfect; approve a strong first
   panel per scene.
 - **DeepSeek models** sometimes reply in the right language without adding proposals. If a mode

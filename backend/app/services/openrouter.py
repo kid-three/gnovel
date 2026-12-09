@@ -1,10 +1,13 @@
 """OpenRouter chat completions. Every call records a UsageRecord.
 
-Callers name a mode (live_chat, deep_reasoning, utility), never a model: the model is the
-one the author picked in the app for that mode, from the options in config.
+Callers name a mode (live_chat, deep_reasoning, utility, image), never a model: the model
+is the one the author picked in the app for that mode, from the options in config.
+Image models (mode "image") draw storyboard frames: one synchronous call, no polling.
 """
 
 import asyncio
+import base64
+import binascii
 import json
 import logging
 from collections.abc import Awaitable, Callable
@@ -42,6 +45,29 @@ class ChatResult:
     usage: UsageRecord
 
 
+@dataclass
+class ImageResult:
+    data: bytes
+    content_type: str  # e.g. image/jpeg
+    usage: UsageRecord
+
+    @property
+    def extension(self) -> str:
+        return {"image/jpeg": "jpg", "image/webp": "webp"}.get(self.content_type, "png")
+
+
+def _decode_data_url(url: str) -> tuple[bytes, str]:
+    """Split a data:image/...;base64,... URL into bytes and content type."""
+    head, sep, payload = url.partition(",")
+    if not sep or not head.startswith("data:") or ";base64" not in head:
+        raise OpenRouterError("OpenRouter returned an image in an unexpected format")
+    try:
+        data = base64.b64decode(payload, validate=True)
+    except (binascii.Error, ValueError) as exc:
+        raise OpenRouterError("OpenRouter returned an unreadable image") from exc
+    return data, head[5:].split(";", 1)[0] or "image/png"
+
+
 class OpenRouterClient:
     def __init__(
         self,
@@ -68,15 +94,7 @@ class OpenRouterClient:
         session_log_id: int | None = None,
         response_format: dict[str, Any] | None = None,
     ) -> ChatResult:
-        key = self._settings.openrouter_api_key
-        model = await active_model(session, self._settings, mode)
-        if key is None or not key.get_secret_value():
-            raise OpenRouterNotConfigured("OpenRouter API key is not set (OPENROUTER_API_KEY)")
-        if not model:
-            raise OpenRouterNotConfigured(
-                f"No OpenRouter model set for mode {mode} (OPENROUTER_MODEL_{mode.upper()})"
-            )
-
+        key, model = await self._key_and_model(session, mode)
         body: dict[str, Any] = {
             "model": model,
             "messages": messages,
@@ -85,7 +103,7 @@ class OpenRouterClient:
         if response_format is not None:
             body["response_format"] = response_format
 
-        data = await self._post("/chat/completions", key.get_secret_value(), body)
+        data = await self._post("/chat/completions", key, body)
 
         usage = data.get("usage") or {}
         cost = usage.get("cost")
@@ -109,6 +127,84 @@ class OpenRouterClient:
         except (KeyError, IndexError, TypeError) as exc:
             raise OpenRouterError("OpenRouter returned no message") from exc
         return ChatResult(content=content, model=record.model or model, usage=record)
+
+    async def generate_image(
+        self,
+        session: AsyncSession,
+        *,
+        prompt: str,
+        aspect_ratio: str = "4:3",
+        input_image: bytes | None = None,
+        project_id: int | None = None,
+        task: str = "panel_image",
+    ) -> ImageResult:
+        """Draw one image with the image mode's model, optionally from a reference image."""
+        key, model = await self._key_and_model(session, "image")
+        content: str | list[dict[str, Any]] = prompt
+        if input_image is not None:
+            mime = "image/png" if input_image.startswith(b"\x89PNG") else "image/jpeg"
+            encoded = base64.b64encode(input_image).decode()
+            content = [
+                {"type": "text", "text": prompt},
+                {"type": "image_url", "image_url": {"url": f"data:{mime};base64,{encoded}"}},
+            ]
+        body: dict[str, Any] = {
+            "model": model,
+            "messages": [{"role": "user", "content": content}],
+            "modalities": ["image", "text"],
+            "image_config": {"aspect_ratio": aspect_ratio},
+            "usage": {"include": True},
+        }
+        data = await self._post("/chat/completions", key, body)
+
+        usage = data.get("usage") or {}
+        cost = usage.get("cost")
+        if cost is None:
+            logger.warning("OpenRouter response had no cost; recording 0 for %s", model)
+        try:
+            message = data["choices"][0]["message"]
+        except (KeyError, IndexError, TypeError) as exc:
+            raise OpenRouterError("OpenRouter returned no message") from exc
+        images = message.get("images") or []
+        # Record the call before checking for an image: a reply without one is still billed.
+        record = await record_usage(
+            session,
+            service="openrouter",
+            mode="image",
+            model=str(data.get("model") or model),
+            task=task,
+            project_id=project_id,
+            input_tokens=usage.get("prompt_tokens"),
+            output_tokens=usage.get("completion_tokens"),
+            images=1 if images else 0,
+            cost_usd=Decimal(str(cost or 0)),
+        )
+        if not images:
+            said = (message.get("content") or "").strip()
+            hint = f": {said[:200]}" if said else ""
+            raise OpenRouterError(f"The image model drew nothing{hint}")
+        try:
+            url = images[0]["image_url"]["url"]
+        except (KeyError, TypeError) as exc:
+            raise OpenRouterError("OpenRouter returned an image without data") from exc
+        image_bytes, content_type = _decode_data_url(str(url))
+        return ImageResult(data=image_bytes, content_type=content_type, usage=record)
+
+    async def configured_for(self, session: AsyncSession, mode: Mode) -> bool:
+        key = self._settings.openrouter_api_key
+        has_key = key is not None and bool(key.get_secret_value())
+        return has_key and bool(await active_model(session, self._settings, mode))
+
+    async def _key_and_model(self, session: AsyncSession, mode: Mode) -> tuple[str, str]:
+        key = self._settings.openrouter_api_key
+        model = await active_model(session, self._settings, mode)
+        if key is None or not key.get_secret_value():
+            raise OpenRouterNotConfigured("OpenRouter API key is not set (OPENROUTER_API_KEY)")
+        if not model:
+            raise OpenRouterNotConfigured(
+                f"No OpenRouter model set for mode {mode} (OPENROUTER_MODEL_{mode.upper()})"
+            )
+        return key.get_secret_value(), model
 
     async def _post(self, path: str, key: str, body: dict[str, Any]) -> dict[str, Any]:
         """POST with one retry for transient failures (rate limits, upstream errors)."""

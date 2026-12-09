@@ -50,7 +50,7 @@ const version = (overrides: object) => ({
   instruction: '',
   source_version_id: null,
   aspect_ratio: '4:3',
-  model: 'flux-kontext-pro',
+  model: 'google/gemini-nano-banana-3',
   seed: 42,
   cost_usd: '0.040000',
   is_approved: false,

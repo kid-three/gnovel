@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import Settings
 from app.models import ModelChoice
 
-Mode = Literal["live_chat", "deep_reasoning", "utility"]
+Mode = Literal["live_chat", "deep_reasoning", "utility", "image"]
 MODES: tuple[Mode, ...] = get_args(Mode)
 
 

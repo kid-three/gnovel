@@ -7,7 +7,7 @@ moving to a Hetzner server later.
 ## Architecture
 - backend/: Python 3.12, FastAPI, SQLAlchemy 2 + Alembic, Postgres, Redis + ARQ for jobs
 - frontend/: React + Vite + TypeScript PWA, Tailwind, TanStack Query
-- External services: Deepgram (STT + Aura TTS), OpenRouter (LLMs), Flux Kontext (images)
+- External services: Deepgram (STT + Aura TTS), OpenRouter (LLMs and storyboard images)
 - All API keys live in the backend .env only. The frontend never calls external APIs directly.
 
 ## Domain model
@@ -32,7 +32,7 @@ utility (cheap: transcript cleanup, image prompt writing).
 2. Data model + context upload
 3. Text brainstorming with OpenRouter and structured proposals
 4. Deepgram voice in/out over WebSocket
-5. Storyboard studio with Flux Kontext, versioning, approval
+5. Storyboard studio (OpenRouter image models), versioning, approval
 6. Cost dashboard, per-task cost summaries, artist export
 
 ## Working notes

@@ -1,4 +1,6 @@
-"""Storyboard: write image prompts, render panel image versions with Flux, approve one.
+"""Storyboard: write image prompts, render panel image versions, approve one.
+
+Frames are drawn by the OpenRouter image mode's model (picked on the Models page).
 
 Rendering runs in the ARQ worker (app.jobs). The API only queues versions.
 """
@@ -14,13 +16,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.models import Chapter, ImageVersion, Panel, Project, Scene, StoryBible
-from app.services.flux import FluxClient, FluxError
 from app.services.openrouter import OpenRouterClient, OpenRouterError
 
 logger = logging.getLogger(__name__)
 
 PROMPT_INSTRUCTIONS = """\
-You write prompts for the FLUX Kontext image model: rough storyboard frames for a graphic \
+You write prompts for an image model that draws rough storyboard frames for a graphic \
 novel, one panel at a time. A human artist draws the final art from these frames, so what \
 matters is staging, not finish: the framing and camera angle, who is where, poses and \
 gestures, facial expressions, and the main shapes of the setting. Keep detail low. \
@@ -30,22 +31,27 @@ clothing in a few words from the story bible, so the same person reads the same 
 frame. The story takes place in Mexico: make streets, buildings and people recognisably \
 Mexican unless the notes say otherwise. The image must contain no readable text, but the \
 model ignores negative wording, so never write "no text": describe any signs as blank, \
-and leave room for speech balloons. Do not describe an art style or colours: the sketch \
-style is added separately. One paragraph, under 100 words. Answer with the prompt only."""
+and keep the top third of the frame plain empty sky or wall so a letterer can add balloons \
+later (never mention balloons: the model would draw empty ones). Do not describe an art \
+style or colours: the sketch style is added separately. One paragraph, under 100 words. \
+Answer with the prompt only."""
 
 # Added to every new frame by code, so frames always look like quick storyboard sketches
 # (the final art is a human artist's job; the bible's style notes go to them, not here).
 STORYBOARD_STYLE = (
     " Rough storyboard frame: loose grey pencil sketch on white paper, quick gestural "
-    "figures, simple flat tones, unfinished thumbnail drawing, clear silhouettes."
+    "figures, simple flat tones, unfinished thumbnail drawing, clear silhouettes, "
+    "unsigned."
 )
 
 EDIT_INSTRUCTIONS = """\
-You turn an author's request into an edit instruction for the FLUX Kontext image model, \
-which changes an existing graphic novel panel. Write in English even if the request is in \
+You turn an author's request into an edit instruction for an image model that changes \
+an existing rough storyboard frame for a graphic novel. Write in English even if the request is in \
 Spanish. Say exactly what to change and add that everything else (characters' faces, \
-clothing, art style, composition) stays the same. One or two sentences. Answer with the \
+clothing, sketch style, composition) stays the same. One or two sentences. Answer with the \
 instruction only."""
+
+EDIT_PREFIX = "Edit this storyboard frame, keeping its rough pencil sketch style: "
 
 CONTINUE_PREFIX = (
     "Use the reference image only for the characters' appearance and the sketch style; "
@@ -61,7 +67,7 @@ _NEGATIVE_TEXT = re.compile(
 
 
 def clean_prompt(prompt: str) -> str:
-    """Drop "no text"-style sentences: Flux reads them as a request for text."""
+    """Drop "no text"-style sentences: image models read them as a request for text."""
     cleaned = _NEGATIVE_TEXT.sub("", prompt)
     return re.sub(r"\s{2,}", " ", cleaned).strip().strip('"')
 
@@ -213,12 +219,11 @@ async def create_version(
 
 async def render_version(
     session: AsyncSession,
-    flux: FluxClient,
     openrouter: OpenRouterClient,
     version_id: int,
     media_dir: Path,
 ) -> ImageVersion:
-    """Write the prompt if needed, call Flux, save the file. Marks failures on the row."""
+    """Write the prompt if needed, draw the image, save the file. Marks failures on the row."""
     version = await session.get(ImageVersion, version_id)
     if version is None or version.status not in ("queued", "running"):
         raise StoryboardError(f"Image version {version_id} is not waiting to render")
@@ -253,35 +258,35 @@ async def render_version(
                 if source is None or not source.image_path:
                     raise StoryboardError("The reference panel image is gone")
                 input_image = (media_dir / source.image_path).read_bytes()
-        await session.commit()  # Keep the prompt (and its UsageRecord) even if Flux fails.
+        await session.commit()  # Keep the prompt (and its UsageRecord) even if drawing fails.
 
         if version.kind == "edit":
-            flux_prompt = version.prompt  # Kontext keeps the source image's look.
+            image_prompt = EDIT_PREFIX + version.prompt
         elif version.kind == "continue":
-            flux_prompt = CONTINUE_PREFIX + version.prompt + STORYBOARD_STYLE
+            image_prompt = CONTINUE_PREFIX + version.prompt + STORYBOARD_STYLE
         else:
-            flux_prompt = version.prompt + STORYBOARD_STYLE
-        image = await flux.generate(
+            image_prompt = version.prompt + STORYBOARD_STYLE
+        image = await openrouter.generate_image(
             session,
-            prompt=flux_prompt,
+            prompt=image_prompt,
             aspect_ratio=version.aspect_ratio,
             input_image=input_image,
             project_id=ctx.project.id,
         )
         relative = Path(
-            f"projects/{ctx.project.id}/panels/{ctx.panel.id}/v{version.version}-{version.id}.png"
+            f"projects/{ctx.project.id}/panels/{ctx.panel.id}/v{version.version}-{version.id}.{image.extension}"
         )
         path = media_dir / relative
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(image.data)
 
         version.image_path = relative.as_posix()
-        version.seed = image.seed
+        version.seed = None  # Image models on OpenRouter do not report a seed.
         version.model = image.usage.model or ""
         version.cost_usd = image.usage.cost_usd
         version.status = "ready"
         version.error = ""
-    except (StoryboardError, FluxError, OpenRouterError, OSError) as exc:
+    except (StoryboardError, OpenRouterError, OSError) as exc:
         logger.warning("Rendering image version %s failed: %s", version_id, exc)
         version.status = "failed"
         version.error = str(exc)

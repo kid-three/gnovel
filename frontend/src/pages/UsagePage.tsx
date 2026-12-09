@@ -296,7 +296,7 @@ export function UsagePage() {
             </div>
           </section>
           <p className="text-xs text-zinc-500">
-            OpenRouter reports the exact cost of each call. Deepgram and Flux costs are computed
+            OpenRouter reports the exact cost of each call, images included. Deepgram costs are computed
             from the prices in the backend .env; the Deepgram check compares them with
             Deepgram&rsquo;s own count.
           </p>
