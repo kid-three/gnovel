@@ -25,7 +25,7 @@ path as translation. The live testing cost about **$0.33** in total.
   "match previous panel" until you move them into a part (their panels still show in the
   Studio, labelled U). Brainstorm can now propose moves ("move La promesa after La caravana")
   and park new or existing scenes in Unsorted; you accept or reject as usual.
-  Drag and drop is not built yet.
+  Drag and drop is not built yet. Live on the server (branch `outline-reorder`).
 
 - **Storyboard frames now come from OpenRouter (9 Dec):** Flux timed out from the Hetzner
   server, so images now use an OpenRouter image model (default Gemini Nano Banana 3, about
