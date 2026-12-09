@@ -17,6 +17,7 @@ Layout, inside <vault dir>/<project folder>/:
     Places/<name>.md      one shared note per place
 """
 
+import asyncio
 import logging
 import re
 import unicodedata
@@ -36,6 +37,7 @@ logger = logging.getLogger(__name__)
 
 MARKER = "%% gnovel: the app rewrites everything above this line. Write your notes below it. %%"
 MY_NOTES = "## My notes\n"
+FOLDER_SETTLE_SECONDS = 5.0  # The bridge's file watcher needs a moment to see a new folder.
 
 # Obsidian refuses these in file names; [ ] # ^ | also break [[links]].
 _BAD_NAME = re.compile(r'[\\/:*?"<>|#^\[\]]')
@@ -260,9 +262,15 @@ async def sync_project(session: AsyncSession, settings: Settings, project_id: in
     root = Path(settings.obsidian_vault_dir) / folder
     notes = render_notes(project, bible, unsorted, vault_base)
 
-    # Create folders before any file: the bridge can miss a file in a brand-new folder.
+    # Create folders before any file, then give the bridge time to start watching new ones:
+    # a file written straight into a brand-new folder is missed (seen: all of Characters/).
+    new_folders = False
     for directory in sorted({(root / rel).parent for rel in notes}):
-        directory.mkdir(parents=True, exist_ok=True)
+        if not directory.exists():
+            directory.mkdir(parents=True)
+            new_folders = True
+    if new_folders:
+        await asyncio.sleep(FOLDER_SETTLE_SECONDS)
     written: list[str] = []
     for rel, generated in sorted(notes.items()):
         path = root / rel

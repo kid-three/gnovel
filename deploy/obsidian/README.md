@@ -101,6 +101,9 @@ Then delete `obsidian_gnovel_test` on kserv.
 ## Good to know
 
 - The worker checks every minute and writes only notes whose content changed.
+- When it creates a new folder it waits 5 s before writing into it: the bridge misses files
+  written into a folder it is not watching yet. If notes are ever missing in Obsidian,
+  `docker compose --profile obsidian restart obsidian-bridge` rescans and sends them.
 - Renamed or removed characters keep their old note (it may hold your notes): delete it
   in Obsidian if you do not need it.
 - Turning the export off for a project (**Stop syncing**) leaves its notes where they are.

@@ -6,9 +6,22 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import Settings, get_settings
 from app.main import app
+from app.services import obsidian
 from app.services.obsidian import MARKER, safe_name, sync_all
 
 BASE = "Graphic Novel/Huitzil - Battlefield"
+
+
+@pytest.fixture(autouse=True)
+def no_settle(monkeypatch: pytest.MonkeyPatch) -> list[float]:
+    """Record the wait for new folders instead of sleeping."""
+    waits: list[float] = []
+
+    async def fake_sleep(seconds: float) -> None:
+        waits.append(seconds)
+
+    monkeypatch.setattr("app.services.obsidian.asyncio.sleep", fake_sleep)
+    return waits
 
 
 @pytest.fixture
@@ -111,16 +124,19 @@ async def test_sync_writes_linked_notes(client: AsyncClient, vault: Path) -> Non
 
 
 async def test_my_notes_survive_and_unchanged_files_are_not_rewritten(
-    client: AsyncClient, vault: Path
+    client: AsyncClient, vault: Path, no_settle: list[float]
 ) -> None:
     pid = await _story(client)
     await client.put(f"/api/projects/{pid}/obsidian", json={"folder": "Huitzil"})
     await client.post(f"/api/projects/{pid}/obsidian/sync")
+    # New folders: wait for the bridge to watch them before writing into them.
+    assert no_settle == [obsidian.FOLDER_SETTLE_SECONDS]
     note = vault / "Huitzil/Characters/Ximena.md"
     note.write_text(note.read_text() + "She hates the rain.\n")
 
     again = (await client.post(f"/api/projects/{pid}/obsidian/sync")).json()
     assert again["written"] == [] and again["unchanged"] == 8
+    assert len(no_settle) == 1  # Existing folders: no wait.
 
     bible = (await client.get(f"/api/projects/{pid}/story-bible")).json()
     bible["characters"][0]["description"] = "26, red lucha mask"
